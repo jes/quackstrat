@@ -1,1 +1,19 @@
 # Quackstrat
+
+Simulator for the [Quacks of Quedlinburg](https://en.wikipedia.org/wiki/The_Quacks_of_Quedlinburg) board game to test different strategies.
+
+```sh
+gleam run
+```
+
+## Assumptions
+
+To be revised as more is implemented.
+
+* 4 player game only
+* Chips from Set 1 ingredient books only
+* No fortune teller cards in play
+* No final-round simultaneous turns
+* Players currently can't see each other
+* Flask cannot be used during crow skull draws
+* The bank of chips is considered infinite
