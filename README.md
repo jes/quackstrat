@@ -2,6 +2,9 @@
 
 Simulator for the [Quacks of Quedlinburg](https://en.wikipedia.org/wiki/The_Quacks_of_Quedlinburg) board game to test different strategies.
 
+Inspiration for strategies from experience with the game and some external sources:
+* [Tales from the Table](https://talesfromtable.com/potion-perfection-three-winning-strategies-for-the-quacks-of-quedlinburg/)
+
 ```sh
 gleam run
 ```
