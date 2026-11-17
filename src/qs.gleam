@@ -1,5 +1,10 @@
 pub type GameResult {
-  GameResult // TODO
+  GameResult(
+    standings: List(#(String, Int, List(Chip))),
+    winner_points: Int,
+    winner_seat: Int,
+    winner_strategy: String,
+  )
 }
 
 pub type BonusDie {

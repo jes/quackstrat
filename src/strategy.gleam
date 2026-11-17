@@ -9,10 +9,10 @@ pub type Strategy {
   Strategy(
     title: String,
     pick_chip: fn(Int, List(qs.Chip), List(qs.Chip), Int, Int, Bool) -> Bool,
-    use_flask: fn() -> Bool, // TODO
-    ruby_actions: fn(Int) -> List(qs.RubyAction),
-    exploded_take_points: fn() -> Bool,
-    buy_ingredients: fn(List(qs.Chip), Int) -> List(qs.Chip),
+    use_flask: fn() -> Bool,
+    ruby_actions: fn(Int, Int) -> List(qs.RubyAction),
+    exploded_take_points: fn(Int) -> Bool,
+    buy_ingredients: fn(Int, List(qs.Chip), Int) -> List(qs.Chip),
   )
   // ExplosiveInvestor // Explode early game
   // BalancedBrewer // Max value variety
@@ -34,8 +34,8 @@ pub fn explosive_investor() -> Strategy {
       True
     },
     use_flask: fn() { True },
-    ruby_actions: fn(_rubies: Int) { [] },
-    exploded_take_points: fn() { True },
-    buy_ingredients: fn(_bag, _coins) { [] },
+    ruby_actions: fn(_turn, _rubies) { [] },
+    exploded_take_points: fn(_turn) { True },
+    buy_ingredients: fn(_turn, _bag, _coins) { [] },
   )
 }

@@ -2,11 +2,11 @@ import qs
 import player
 
 import gleam/option
-import gleam/bool
 import gleam/list
 import gleam/int
 import gleam/io
 import gleam/result
+import gleam/string
 
 const num_players = 4
 const bomb_threshold = 7
@@ -28,25 +28,30 @@ pub type Game {
 pub fn main() -> Nil {
   let players = player.get_players()
   let game = Game(1, players)
-  run_game(game)
+  let result = run_game(game)
 
-  Nil
+  io.println("")
+  io.println("Player " <> int.to_string(result.winner_seat) <> " (" <> result.winner_strategy <> ") "
+    <> "wins with " <> int.to_string(result.winner_points) <> " points!")
 }
 
 fn run_game(game: Game) -> qs.GameResult {
   io.println("")
-  io.println("Starting turn " <> int.to_string(game.turn))
+  io.println("Turn " <> int.to_string(game.turn))
 
-  // Give players rat tails from turn 2 onwards
+  // Global Turn Actions
+  // * Give players rat tails from turn 2 onwards
+  // * At the start of turn 6, give everyone an extra 1-value cherry bomb
+  // ...other global changes are handled elsewhere, e.g. available chips
   let players = case game.turn {
     1 -> game.players
+    6 -> assign_rat_tails(give_cherry_bomb(game.players))
     _ -> assign_rat_tails(game.players)
   }
 
+  // Potions Phase
   let players = list.map(players, fn(p) {
-    // Potions Phase
     let #(player, pot, exploded) = prepare_potion(game.turn, p, list.shuffle(p.ingredients), [], 0)
-    io.println("Player " <> int.to_string(p.seat) <> " explosion: " <> bool.to_string(exploded))
 
     // Evaluation Phase starts, calculate how far we got
     let turn_position = list.fold(pot, 0, fn(position, chip) {
@@ -61,14 +66,15 @@ fn run_game(game: Game) -> qs.GameResult {
         qs.GhostBreath -> position + 1
       }
     })
-    player.Player(..player, turn_result: option.Some(player.TurnResult(turn_position, pot, exploded)))
+
+    player.Player(..player, turn_result: option.Some(player.TurnResult(turn_position, pot, exploded, 0)))
   })
 
   // Evaluation Phase A: Bonus Die
   let highest_eligible_position = players
     |> list.filter_map(fn(p) {
       case p.turn_result {
-        option.Some(player.TurnResult(position, _, False)) -> Ok(position)
+        option.Some(player.TurnResult(position, _, False, _)) -> Ok(position)
         _ -> Error(Nil)
       }
     })
@@ -76,18 +82,11 @@ fn run_game(game: Game) -> qs.GameResult {
     |> result.unwrap(0)
 
   let players = list.map(players, fn(p) {
-    let bonus_die = case p.turn_result {
-      option.Some(player.TurnResult(position, _, False)) if position == highest_eligible_position -> {
-        // io.println("Player " <> int.to_string(p.seat) <> " awarded bonus die")
-        True
-      }
-      _ -> False
-    }
-
-    case bonus_die {
-      True -> {
+    case p.turn_result {
+      option.Some(player.TurnResult(position, _, False, _)) if position == highest_eligible_position -> {
         let bonus_die = roll_bonus_die()
-        // io.println("Bonus die roll is " <> string.inspect(bonus_die))
+        io.println("Bonus die awarded to player " <> int.to_string(p.seat) <> ", who rolls " <> string.inspect(bonus_die))
+
         case bonus_die {
           qs.BonusVP(value) -> player.Player(..p, victory_points: p.victory_points + value)
           qs.BonusRuby -> player.Player(..p, rubies: p.rubies + 1)
@@ -95,13 +94,13 @@ fn run_game(game: Game) -> qs.GameResult {
           qs.BonusPumpkin -> player.Player(..p, ingredients: [qs.Pumpkin, ..p.ingredients])
         }
       }
-      False -> p
+      _ -> p
     }
   })
 
   // Evaluation Phase B: Chip Actions
   let players = list.map(players, fn(p) {
-    let assert option.Some(player.TurnResult(_, pot, _)) = p.turn_result as "No turn result found"
+    let assert option.Some(player.TurnResult(_, pot, _, _)) = p.turn_result as "No turn result found"
 
     // Tally bonuses from Spiders, Ghosts and Moths
     let spider_rubies = pot
@@ -121,7 +120,7 @@ fn run_game(game: Game) -> qs.GameResult {
       |> list.count(fn(chip) { chip == qs.Hawkmoth })
     let moth_wins = get_neighbours(players, p)
       |> list.count(fn(neighbour) {
-        let assert option.Some(player.TurnResult(_, neighbour_pot, _)) = neighbour.turn_result
+        let assert option.Some(player.TurnResult(_, neighbour_pot, _, _)) = neighbour.turn_result
         list.count(neighbour_pot, fn(neighbour_chip) { neighbour_chip == qs.Hawkmoth }) < hawkmoths
       })
 
@@ -148,41 +147,103 @@ fn run_game(game: Game) -> qs.GameResult {
       _ -> 0
     }
 
-    player.Player(..p, rubies: p.rubies + extra_rubies, victory_points: p.victory_points + extra_points, droplet: p.droplet + extra_droplet)
+    player.Player(..p,
+      rubies: p.rubies + extra_rubies,
+      victory_points: p.victory_points + extra_points,
+      droplet: p.droplet + extra_droplet,
+    )
   })
 
   // Evaluation Phase C, D, E: Rubies, Victory Points, Buy Chips
   let players = list.map(players, fn(p) {
-    let assert option.Some(player.TurnResult(position, _, exploded)) = p.turn_result as "No turn result found"
+    let assert option.Some(player.TurnResult(position, pot, exploded, _)) = p.turn_result
+      as { "No turn result found for " <> p.strategy.title <> " on turn " <> int.to_string(game.turn) }
     let #(rubies, points, score) = board_scores(position)
-    let new_chips = p.strategy.buy_ingredients(p.ingredients, score)
-    assert valid_new_ingredients(game.turn, score, new_chips)
-      as { "Invalid ingredient selection by " <> p.strategy.title }
 
-    case exploded {
-      False -> player.Player(..p, rubies: p.rubies + rubies, victory_points: p.victory_points + points, ingredients: list.append(p.ingredients, new_chips))
-      True -> {
-        case p.strategy.exploded_take_points() {
-          True -> player.Player(..p, rubies: p.rubies + rubies, victory_points: p.victory_points + points)
-          False -> player.Player(..p, rubies: p.rubies + rubies, ingredients: list.append(p.ingredients, new_chips))
+    case exploded && p.strategy.exploded_take_points(game.turn) {
+      // If player has exploded and takes the points, they don't select new ingredients
+      True -> player.Player(..p,
+        rubies: p.rubies + rubies,
+        victory_points: p.victory_points + points
+      )
+      False -> {
+        let new_chips = p.strategy.buy_ingredients(game.turn, p.ingredients, score)
+        case validate_new_ingredients(game.turn, score, new_chips) {
+          Ok(new_chip_cost) -> {
+            case exploded {
+              // If the player has exploded and takes new chips, update ingredients and spent coins
+              True -> player.Player(..p,
+                rubies: p.rubies + rubies,
+                ingredients: list.append(p.ingredients, new_chips),
+                turn_result: option.Some(player.TurnResult(position, pot, exploded, new_chip_cost))
+              )
+              // If the player hasn't exploded, award them both victory points and new ingredients
+              False -> player.Player(..p,
+                rubies: p.rubies + rubies,
+                victory_points: p.victory_points + points,
+                ingredients: list.append(p.ingredients, new_chips),
+                turn_result: option.Some(player.TurnResult(position, pot, exploded, new_chip_cost))
+              )
+            }
+          }
+          Error(problem) -> {
+            panic as { "Invalid ingredient selection by " <> p.strategy.title <> ": " <> problem }
+          }
         }
       }
     }
   })
 
-  // Evaluation Phase F: End of Turn
+  // Evaluation Phase F: End of Turn (spending rubies)
   let players = list.map(players, fn(p) {
-    let ruby_actions = p.strategy.ruby_actions(p.rubies)
-    assert valid_ruby_actions(ruby_actions, p.rubies, p.flask_full)
-
-    let droplet_moves = list.count(ruby_actions, fn(action) { action == qs.MoveDroplet })
-    let flask_refill = list.contains(ruby_actions, qs.RefillFlask)
-
-    player.Player(..p, droplet: p.droplet + droplet_moves, flask_full: p.flask_full || flask_refill)
+    let ruby_actions = p.strategy.ruby_actions(game.turn, p.rubies)
+    case validate_ruby_actions(ruby_actions, p.rubies, p.flask_full) {
+      Ok(ruby_results) -> {
+        let #(droplet_moves, flask_refill) = ruby_results
+        player.Player(..p,
+          rubies: p.rubies - { list.length(ruby_actions) * 2 },
+          droplet: p.droplet + droplet_moves,
+          flask_full: p.flask_full || flask_refill,
+        )
+      }
+      Error(problem) -> {
+        panic as { "Invalid ruby actions by " <> p.strategy.title <> ": " <> problem }
+      }
+    }
   })
 
+  // Output a nice summary for each player turn
+  list.map(players, fn(p) {
+    let assert option.Some(player.TurnResult(position, pot, exploded, _)) = p.turn_result
+    let turn_summary = "Player " <> int.to_string(p.seat) <> " (" <> p.strategy.title <> "): "
+      <> int.to_string(p.rat_tails) <> " rat tail(s), "
+      <> int.to_string(list.length(pot)) <> "/" <> int.to_string(list.length(p.ingredients)) <> " chips in pot, "
+      <> "position " <> int.to_string(position)
+    case exploded {
+      True -> io.println(turn_summary <> " [exploded] -> " <> int.to_string(p.victory_points) <> " VP")
+      False -> io.println(turn_summary <> " -> " <> int.to_string(p.victory_points) <> " VP")
+    }
+  })
+
+  // Set up next turn or calculate the winner if the game is completed
   case game.turn {
-    9 -> qs.GameResult
+    9 -> {
+      let players = list.map(players, fn(p) {
+        let assert option.Some(player.TurnResult(position, _, _, coins_spent)) = p.turn_result
+        let #(rubies, _, score) = board_scores(position)
+
+        // Award players a point per 2 rubies or 5 coins
+        player.Player(..p,
+          victory_points: p.victory_points + { p.rubies + rubies / 2 } + { { score - coins_spent } / 5 }
+        )
+      })
+
+      let results = players |> list.sort(fn(a, b) { int.compare(b.victory_points, a.victory_points) })
+      let standings = results |> list.map(fn(p) { #(p.strategy.title, p.victory_points, p.ingredients) })
+      let assert Ok(winner) = list.first(results)
+
+      qs.GameResult(standings, winner.victory_points, winner.seat, winner.strategy.title)
+    }
     _ -> run_game(Game(game.turn + 1, players))
   }
 }
@@ -218,7 +279,13 @@ fn assign_rat_tails(players: List(player.Player)) -> List(player.Player) {
   })
 }
 
-fn valid_new_ingredients(turn: Int, coins: Int, chips: List(qs.Chip)) -> Bool {
+fn give_cherry_bomb(players: List(player.Player)) -> List(player.Player) {
+  list.map(players, fn(p) {
+    player.Player(..p, ingredients: [qs.CherryBomb(1), ..p.ingredients])
+  })
+}
+
+fn validate_new_ingredients(turn: Int, coins: Int, chips: List(qs.Chip)) -> Result(Int, String) {
   let available_chip_costs = qs.available_chip_costs(turn)
 
   // Chips are valid for this game turn
@@ -253,23 +320,40 @@ fn valid_new_ingredients(turn: Int, coins: Int, chips: List(qs.Chip)) -> Bool {
     acc + result.unwrap(chip_cost, 0)
   })
 
-  valid_chips && valid_pairs && total_cost <= coins
+  case valid_chips && valid_pairs && total_cost <= coins {
+    True -> Ok(total_cost)
+    False -> Error(
+      "tried to spend " <> int.to_string(total_cost) <> " coins on "
+      <> string.inspect(chips) <> " with a budget of " <> int.to_string(coins)
+    )
+  }
 }
 
-fn valid_ruby_actions(ruby_actions: List(qs.RubyAction), rubies: Int, flask_full: Bool) {
+fn validate_ruby_actions(ruby_actions: List(qs.RubyAction), rubies: Int, flask_full: Bool) -> Result(#(Int, Bool), String) {
   // Can't spend more rubies than we have
   let actions_available = rubies / 2
-  let valid_cost = list.length(ruby_actions) <= actions_available
+  case list.length(ruby_actions) <= actions_available {
+    False -> Error("not enough rubies")
+    True -> {
 
-  // Can't fill a full flask
-  let num_refills = ruby_actions |> list.count(fn(action) { action == qs.RefillFlask })
-  let valid_refills = case num_refills {
-    0 -> True
-    1 -> !flask_full
-    _ -> False
+      // Can't refill a filled flask
+      let num_refills = ruby_actions |> list.count(fn(action) { action == qs.RefillFlask })
+      let valid_refills = case num_refills {
+        0 -> True
+        1 -> !flask_full
+        _ -> False
+      }
+      case valid_refills {
+        False -> Error("tried to refill a full flask")
+        True -> {
+            let droplet_moves = list.count(ruby_actions, fn(action) { action == qs.MoveDroplet })
+            let flask_refill = list.contains(ruby_actions, qs.RefillFlask)
+
+            Ok(#(droplet_moves, flask_refill))
+        }
+      }
+    }
   }
-
-  valid_cost && valid_refills
 }
 
 // Given a highest point total, get the positions on the infinite scoring track with rat tails
@@ -316,7 +400,7 @@ fn prepare_potion(turn: Int, player: player.Player, bag: List(qs.Chip), pot: Lis
             _ -> original_chip
           }
 
-          let #(new_bag, new_pot, new_bombs) = evaluate_chip(player, chip, rest_of_bag, pot, bombs)
+          let #(new_bag, new_pot, new_bombs) = evaluate_chip(chip, rest_of_bag, pot, bombs)
 
           case new_bombs {
             x if x > bomb_threshold -> #(player, list.reverse(new_pot), True)
@@ -346,7 +430,7 @@ fn prepare_potion(turn: Int, player: player.Player, bag: List(qs.Chip), pot: Lis
 // Return value: (bag, pot, bombs)
 // This is called when we have removed a chip from the bag and not yet placed it in the pot.
 // No bomb threshold calculations happen here.
-fn evaluate_chip(player: player.Player, chip: qs.Chip, bag: List(qs.Chip), pot: List(qs.Chip), bombs: Int)
+fn evaluate_chip(chip: qs.Chip, bag: List(qs.Chip), pot: List(qs.Chip), bombs: Int)
   -> #(List(qs.Chip), List(qs.Chip), Int) {
   // TODO: strategy should be able to decide not to take chip actions once placed
 
@@ -359,7 +443,7 @@ fn evaluate_chip(player: player.Player, chip: qs.Chip, bag: List(qs.Chip), pot: 
         [qs.CherryBomb(_val), ..] -> #(list.shuffle([chip, ..bag]), pot, bombs)
         // Fighting the language a bit here, we need to get the remaining ingredients minus this crowskull
         // TODO do we need to test whether a recursive crow skull causes an explosion and we need to break?
-        [new_chip, ..] -> evaluate_chip(player, new_chip, remove_first_matching(bag, fn(cmp) { cmp == new_chip }), [chip, ..pot], bombs)
+        [new_chip, ..] -> evaluate_chip(new_chip, remove_first_matching(bag, fn(cmp) { cmp == new_chip }), [chip, ..pot], bombs)
         [] -> #(bag, [chip, ..pot], bombs)
       }
     }

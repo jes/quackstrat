@@ -18,7 +18,12 @@ pub type Player {
 }
 
 pub type TurnResult {
-  TurnResult(position: Int, pot: List(qs.Chip), exploded: Bool)
+  TurnResult(
+    position: Int,
+    pot: List(qs.Chip),
+    exploded: Bool,
+    coins_spent: Int,
+  )
 }
 
 pub fn get_players() {
