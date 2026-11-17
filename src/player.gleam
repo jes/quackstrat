@@ -5,7 +5,16 @@ import gleam/list
 import gleam/option
 
 pub type Player {
-  Player(seat: Int, strategy: strategy.Strategy, ingredients: List(qs.Chip), victory_points: Int, rubies: Int, flask_full: Bool, droplet: Int, rat_tails: Int, turn_result: option.Option(TurnResult))
+  Player(
+    seat: Int,
+    strategy: strategy.Strategy,
+    ingredients: List(qs.Chip),
+    victory_points: Int,
+    rubies: Int,
+    flask_full: Bool,
+    droplet: Int,
+    rat_tails: Int,
+    turn_result: option.Option(TurnResult))
 }
 
 pub type TurnResult {

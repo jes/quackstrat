@@ -9,12 +9,13 @@ Inspiration for strategies from experience with the game and some external sourc
 gleam run
 ```
 
-## Assumptions
+## Assumptions & Limitations
 
 To be revised as more is implemented.
 
 * 4 player game only
 * Chips from Set 1 ingredient books only
+* No flipped player mat ("test tube" mode)
 * No fortune teller cards in play
 * No final-round simultaneous turns
 * Players currently can't see each other

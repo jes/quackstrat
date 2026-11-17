@@ -8,13 +8,11 @@ import qs
 pub type Strategy {
   Strategy(
     title: String,
-    // TODO theoretically the player has perfect knowledge of bag contents but not ordering
-    // Do we need to take this into account here?
-    pick_chip: fn(Int, List(qs.Chip), List(qs.Chip), Int) -> Bool,
-    // use_flask: fn() -> Bool,
-    // spend_rubies: fn() -> String,
-    // exploded_eval_phase: fn() -> String,
-    // buy_chips: fn(List(Chip), Int) -> List(Chip),
+    pick_chip: fn(Int, List(qs.Chip), List(qs.Chip), Int, Int, Bool) -> Bool,
+    use_flask: fn() -> Bool, // TODO
+    ruby_actions: fn(Int) -> List(qs.RubyAction),
+    exploded_take_points: fn() -> Bool,
+    buy_ingredients: fn(List(qs.Chip), Int) -> List(qs.Chip),
   )
   // ExplosiveInvestor // Explode early game
   // BalancedBrewer // Max value variety
@@ -27,13 +25,17 @@ pub type Strategy {
 
 // Explosive Investor
 // Focus on aggressively drawing chips from the bag.
-// * Deliberately bust on rounds 1 and 2
+// * Deliberately bust on turns 1 and 2
 // * Stuff the bag with high-value ingredients where possible
 pub fn explosive_investor() -> Strategy {
   Strategy(
     title: "Explosive Investor",
-    pick_chip: fn(_turn, _bag, _pot, _bombs) {
+    pick_chip: fn(_turn, _bag, _pot, _bombs, _rubies, _flask_full) {
       True
     },
+    use_flask: fn() { True },
+    ruby_actions: fn(_rubies: Int) { [] },
+    exploded_take_points: fn() { True },
+    buy_ingredients: fn(_bag, _coins) { [] },
   )
 }
