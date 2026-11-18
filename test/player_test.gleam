@@ -1,0 +1,100 @@
+import qs
+import player
+import strategy
+
+import gleeunit
+
+import gleam/int
+import gleam/list
+import gleam/option
+import gleam/order
+import gleam/string
+
+pub fn main() -> Nil {
+  gleeunit.main()
+}
+
+fn get_test_strategy() {
+  strategy.Strategy(
+    title: "Test",
+    pick_chip: fn(_turn, _bag, _pot, _bombs, _rubies, _flask_full) { True },
+    use_flask: fn() { True },
+    ruby_actions: fn(_turn, _rubies) { [] },
+    exploded_take_points: fn(_turn) { True },
+    buy_ingredients: fn(_turn, _bag, _coins) { [] },
+    select_crowskull_chip: fn(_chips) { option.None },
+  )
+}
+
+// Test that a cherry bomb increases bomb count
+pub fn evaluate_cherry_bomb_test() {
+  let orig_bag = [qs.Pumpkin, qs.GardenSpider(1)]
+  let orig_pot = [qs.CherryBomb(2)]
+
+  let new_bag = [qs.Pumpkin, qs.GardenSpider(1)]
+  let new_pot = [qs.CherryBomb(3), qs.CherryBomb(2)]
+
+  let got = player.evaluate_chip(get_test_strategy(), qs.CherryBomb(3), orig_bag, orig_pot, 2)
+  assert got == #(new_bag, new_pot, 5) as "Picking a cherry bomb increases bomb value"
+}
+
+// Test crow skull recursive behaviour
+pub fn evaluate_crow_skull_test() {
+  // Define a strategy to prefer crow skulls over anything else
+  let default_strategy = get_test_strategy()
+  let recursive_strategy = strategy.Strategy(..default_strategy, select_crowskull_chip: fn(chips) {
+    let selection = chips |> list.sort(fn(a, b) {
+      case a, b {
+        qs.CrowSkull(x), qs.CrowSkull(y) -> int.compare(y, x)
+        qs.CrowSkull(_), _ -> order.Lt
+        _, qs.CrowSkull(_) -> order.Gt
+        _, _ -> order.Eq
+    }}) |> list.first()
+    case selection {
+      Ok(chip) -> option.Some(chip)
+      _ -> option.None
+    }
+  })
+
+  let orig_bag = [qs.CrowSkull(1), qs.CrowSkull(4), qs.CrowSkull(2), qs.CrowSkull(2)]
+  let orig_pot = []
+
+  let new_bag = []
+  let new_pot = [qs.CrowSkull(1), qs.CrowSkull(2), qs.CrowSkull(2), qs.CrowSkull(4), qs.CrowSkull(2)]
+
+  let got = player.evaluate_chip(recursive_strategy, qs.CrowSkull(2), orig_bag, orig_pot, 0)
+  assert got == #(new_bag, new_pot, 0) as "Recursive crow skulls can empty a bag in a single pick"
+}
+
+// Test mandrake behaviour (return cherry bomb to the bag)
+pub fn evaluate_mandrake_bomb_test() {
+  let orig_bag = [qs.Pumpkin, qs.GardenSpider(1)]
+  let orig_pot = [qs.CherryBomb(2), qs.CherryBomb(1)]
+
+  let new_bag = [qs.CherryBomb(2), qs.Pumpkin, qs.GardenSpider(1)]
+  let new_pot = [qs.Mandrake(1), qs.CherryBomb(1)]
+
+  // Need to order the returned bag, which will have been shuffled
+  let #(got_bag, got_pot, got_bombs)
+    = player.evaluate_chip(get_test_strategy(), qs.Mandrake(1), orig_bag, orig_pot, 3)
+  assert #(list.sort(got_bag, cmp), got_pot, got_bombs) == #(list.sort(new_bag, cmp), new_pot, 1)
+    as "Picking a mandrake returns a cherry bomb"
+}
+
+// Test mandrake behaviour (don't return non-cherry-bomb to the bag)
+pub fn evaluate_mandrake_nobomb_test() {
+  let orig_bag = [qs.Pumpkin, qs.GardenSpider(1)]
+  let orig_pot = [qs.GardenSpider(2), qs.CherryBomb(1)]
+
+  let new_bag = [qs.Pumpkin, qs.GardenSpider(1)]
+  let new_pot = [qs.Mandrake(1), qs.GardenSpider(2), qs.CherryBomb(1)]
+
+  // Need to order the returned bag, which will have been shuffled
+  let got = player.evaluate_chip(get_test_strategy(), qs.Mandrake(1), orig_bag, orig_pot, 1)
+  assert got == #(new_bag, new_pot, 1) as "Picking a mandrake doesn't return a non-cherry-bomb"
+}
+
+// Quick and dirty lexicographical ordering for arbitrary objects
+fn cmp(a, b) -> order.Order {
+  string.compare(string.inspect(a), string.inspect(b))
+}

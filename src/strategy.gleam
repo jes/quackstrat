@@ -1,5 +1,9 @@
 import qs
 
+import gleam/int
+import gleam/list
+import gleam/option
+
 // Places where strategy matters:
 // * Do they draw another chip?
 // * Do they use flask?
@@ -13,6 +17,7 @@ pub type Strategy {
     ruby_actions: fn(Int, Int) -> List(qs.RubyAction),
     exploded_take_points: fn(Int) -> Bool,
     buy_ingredients: fn(Int, List(qs.Chip), Int) -> List(qs.Chip),
+    select_crowskull_chip: fn(List(qs.Chip)) -> option.Option(qs.Chip),
   )
   // ExplosiveInvestor // Explode early game
   // BalancedBrewer // Max value variety
@@ -30,12 +35,44 @@ pub type Strategy {
 pub fn explosive_investor() -> Strategy {
   Strategy(
     title: "Explosive Investor",
-    pick_chip: fn(_turn, _bag, _pot, _bombs, _rubies, _flask_full) {
-      True
+    pick_chip: fn(turn, _bag, pot, bombs, _rubies, _flask_full) {
+      case turn {
+        1 | 2 | 3 -> True
+        _ -> {
+          int.random(10) > 2
+        }
+      }
     },
     use_flask: fn() { True },
     ruby_actions: fn(_turn, _rubies) { [] },
     exploded_take_points: fn(_turn) { True },
-    buy_ingredients: fn(_turn, _bag, _coins) { [] },
+    buy_ingredients: fn(turn, _bag, coins) {
+      case turn {
+        9 -> []
+        _ -> {
+          // Optimise for high-value single chips instead of maximising cost
+          let available = qs.available_chip_costs(turn)
+          case max_affordable_coin(available, coins) {
+            Ok(choice_1) -> {
+              case max_affordable_coin(available, coins - choice_1.1) {
+                Ok(choice_2) -> [choice_1.0, choice_2.0]
+                _ -> [choice_1.0]
+              }
+            }
+            _ -> []
+          }
+        }
+      }
+    },
+    select_crowskull_chip: fn(chips) {
+      option.None
+    },
   )
+}
+
+fn max_affordable_coin(chip_costs: List(#(qs.Chip, Int)), coins: Int) -> Result(#(qs.Chip, Int), Nil) {
+  // XXX this doesn't seem to work, a player with 8 coins buys nothing??
+  list.find(list.reverse(chip_costs), fn(chip_cost) {
+    chip_cost.1 <= coins
+  })
 }
