@@ -19,5 +19,4 @@ To be revised as more is implemented.
 * No fortune teller cards in play
 * No final-round simultaneous turns
 * Players currently can't see each other
-* Flask cannot be used during crow skull draws
 * The bank of chips is considered infinite

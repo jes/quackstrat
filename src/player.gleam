@@ -84,7 +84,7 @@ pub fn prepare_potion(turn: Int, player: Player, bag: List(qs.Chip), pot: List(q
             _ -> original_chip
           }
 
-          let #(new_bag, new_pot, new_bombs) = evaluate_chip(player.strategy, chip, rest_of_bag, pot, bombs)
+          let #(new_bag, new_pot, new_bombs) = evaluate_chip(turn, player.strategy, chip, rest_of_bag, pot, bombs)
 
           case new_bombs {
             x if x > 7 -> #(player, list.reverse(new_pot), True)
@@ -92,7 +92,7 @@ pub fn prepare_potion(turn: Int, player: Player, bag: List(qs.Chip), pot: List(q
               case chip {
                 qs.CherryBomb(_) -> {
                   // Decide whether the player wants to use their flask after drawing a cherry bomb
-                  case player.flask_full && player.strategy.use_flask() {
+                  case player.flask_full && player.strategy.use_flask(turn) {
                     True -> {
                       prepare_potion(turn, Player(..player, flask_full: False), list.shuffle(bag), pot, bombs)
                     }
@@ -114,24 +114,25 @@ pub fn prepare_potion(turn: Int, player: Player, bag: List(qs.Chip), pot: List(q
 // Return value: (bag, pot, bombs)
 // This is called when we have removed a chip from the bag and not yet placed it in the pot.
 // No bomb threshold calculations happen here.
-pub fn evaluate_chip(strategy: strategy.Strategy, chip: qs.Chip, bag: List(qs.Chip), pot: List(qs.Chip), bombs: Int)
+pub fn evaluate_chip(turn: Int, strategy: strategy.Strategy, chip: qs.Chip, bag: List(qs.Chip), pot: List(qs.Chip), bombs: Int)
   -> #(List(qs.Chip), List(qs.Chip), Int) {
-  // TODO: strategy should be able to decide not to take chip actions once placed
+
+  // Let the player influence whether they want to take chip actions
+  let take_action = strategy.take_chip_action(turn, chip, pot)
 
   case chip {
     qs.CherryBomb(value) -> #(bag, [chip, ..pot], bombs + value)
     qs.CrowSkull(value) -> {
-      // TODO decide based on strategy (including choosing none) instead of just picking first
-      // e.g. ExplosiveInvestor might consider taking cherry bombs? ...or maybe not from a crow skull.
       let selection = list.take(bag, value)
-      case selection {
-        [] -> #(bag, [chip, ..pot], bombs)
-        _ -> {
-          case strategy.select_crowskull_chip(selection) {
+      case take_action, selection {
+        _, [] -> #(bag, [chip, ..pot], bombs)
+        False, _ -> #(bag, [chip, ..pot], bombs)
+        True, selection -> {
+          case strategy.select_crowskull_chip(turn, selection) {
             option.Some(choice) -> {
               // We need to get the remaining ingredients in the bag minus this chip choice
               let new_bag = remove_first_matching(bag, fn(cmp) { cmp == choice })
-              evaluate_chip(strategy, choice, list.shuffle(new_bag), [chip, ..pot], bombs)
+              evaluate_chip(turn, strategy, choice, list.shuffle(new_bag), [chip, ..pot], bombs)
             }
             _ -> #(list.shuffle([chip, ..bag]), pot, bombs)
           }
@@ -139,11 +140,11 @@ pub fn evaluate_chip(strategy: strategy.Strategy, chip: qs.Chip, bag: List(qs.Ch
       }
     }
     qs.Mandrake(_value) -> {
-      case pot {
+      case take_action, pot {
         // If we've got a cherry bomb in the last pot position, put it back in the bag
-        [qs.CherryBomb(bomb_value) as bomb_chip, ..rest_of_pot]
+        True, [qs.CherryBomb(bomb_value) as bomb_chip, ..rest_of_pot]
           -> #(list.shuffle([bomb_chip, ..bag]), [chip, ..rest_of_pot], bombs - bomb_value)
-        _ -> #(bag, [chip, ..pot], bombs)
+        _, _ -> #(bag, [chip, ..pot], bombs)
       }
     }
     _ -> #(bag, [chip, ..pot], bombs)

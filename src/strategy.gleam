@@ -12,12 +12,15 @@ import gleam/option
 pub type Strategy {
   Strategy(
     title: String,
+    // TODO this is currently insufficient detail of competitor states
     pick_chip: fn(Int, List(qs.Chip), List(qs.Chip), Int, Int, Bool) -> Bool,
-    use_flask: fn() -> Bool,
+    // TODO needs more params
+    use_flask: fn(Int) -> Bool,
     ruby_actions: fn(Int, Int) -> List(qs.RubyAction),
     exploded_take_points: fn(Int) -> Bool,
     buy_ingredients: fn(Int, List(qs.Chip), Int) -> List(qs.Chip),
-    select_crowskull_chip: fn(List(qs.Chip)) -> option.Option(qs.Chip),
+    select_crowskull_chip: fn(Int, List(qs.Chip)) -> option.Option(qs.Chip),
+    take_chip_action: fn(Int, qs.Chip, List(qs.Chip)) -> Bool,
   )
   // ExplosiveInvestor // Explode early game
   // BalancedBrewer // Max value variety
@@ -35,7 +38,7 @@ pub type Strategy {
 pub fn explosive_investor() -> Strategy {
   Strategy(
     title: "Explosive Investor",
-    pick_chip: fn(turn, _bag, pot, bombs, _rubies, _flask_full) {
+    pick_chip: fn(turn, _bag, _pot, _bombs, _rubies, _flask_full) {
       case turn {
         1 | 2 | 3 -> True
         _ -> {
@@ -43,7 +46,7 @@ pub fn explosive_investor() -> Strategy {
         }
       }
     },
-    use_flask: fn() { True },
+    use_flask: fn(_turn) { True },
     ruby_actions: fn(_turn, _rubies) { [] },
     exploded_take_points: fn(_turn) { True },
     buy_ingredients: fn(turn, _bag, coins) {
@@ -64,9 +67,8 @@ pub fn explosive_investor() -> Strategy {
         }
       }
     },
-    select_crowskull_chip: fn(chips) {
-      option.None
-    },
+    select_crowskull_chip: fn(_turn, _chips) { option.None },
+    take_chip_action: fn(_turn, _chip, _pot) { True },
   )
 }
 

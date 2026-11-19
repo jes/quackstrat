@@ -18,11 +18,12 @@ fn get_test_strategy() {
   strategy.Strategy(
     title: "Test",
     pick_chip: fn(_turn, _bag, _pot, _bombs, _rubies, _flask_full) { True },
-    use_flask: fn() { True },
+    use_flask: fn(_turn) { True },
     ruby_actions: fn(_turn, _rubies) { [] },
     exploded_take_points: fn(_turn) { True },
     buy_ingredients: fn(_turn, _bag, _coins) { [] },
-    select_crowskull_chip: fn(_chips) { option.None },
+    select_crowskull_chip: fn(_turn, _chips) { option.None },
+    take_chip_action: fn(_turn, _chip, _pot) { True },
   )
 }
 
@@ -34,7 +35,7 @@ pub fn evaluate_cherry_bomb_test() {
   let new_bag = [qs.Pumpkin, qs.GardenSpider(1)]
   let new_pot = [qs.CherryBomb(3), qs.CherryBomb(2)]
 
-  let got = player.evaluate_chip(get_test_strategy(), qs.CherryBomb(3), orig_bag, orig_pot, 2)
+  let got = player.evaluate_chip(1, get_test_strategy(), qs.CherryBomb(3), orig_bag, orig_pot, 2)
   assert got == #(new_bag, new_pot, 5) as "Picking a cherry bomb increases bomb value"
 }
 
@@ -42,7 +43,7 @@ pub fn evaluate_cherry_bomb_test() {
 pub fn evaluate_crow_skull_test() {
   // Define a strategy to prefer crow skulls over anything else
   let default_strategy = get_test_strategy()
-  let recursive_strategy = strategy.Strategy(..default_strategy, select_crowskull_chip: fn(chips) {
+  let recursive_strategy = strategy.Strategy(..default_strategy, select_crowskull_chip: fn(_turn, chips) {
     let selection = chips |> list.sort(fn(a, b) {
       case a, b {
         qs.CrowSkull(x), qs.CrowSkull(y) -> int.compare(y, x)
@@ -62,7 +63,7 @@ pub fn evaluate_crow_skull_test() {
   let new_bag = []
   let new_pot = [qs.CrowSkull(1), qs.CrowSkull(2), qs.CrowSkull(2), qs.CrowSkull(4), qs.CrowSkull(2)]
 
-  let got = player.evaluate_chip(recursive_strategy, qs.CrowSkull(2), orig_bag, orig_pot, 0)
+  let got = player.evaluate_chip(1, recursive_strategy, qs.CrowSkull(2), orig_bag, orig_pot, 0)
   assert got == #(new_bag, new_pot, 0) as "Recursive crow skulls can empty a bag in a single pick"
 }
 
@@ -76,7 +77,7 @@ pub fn evaluate_mandrake_bomb_test() {
 
   // Need to order the returned bag, which will have been shuffled
   let #(got_bag, got_pot, got_bombs)
-    = player.evaluate_chip(get_test_strategy(), qs.Mandrake(1), orig_bag, orig_pot, 3)
+    = player.evaluate_chip(1, get_test_strategy(), qs.Mandrake(1), orig_bag, orig_pot, 3)
   assert #(list.sort(got_bag, cmp), got_pot, got_bombs) == #(list.sort(new_bag, cmp), new_pot, 1)
     as "Picking a mandrake returns a cherry bomb"
 }
@@ -90,8 +91,24 @@ pub fn evaluate_mandrake_nobomb_test() {
   let new_pot = [qs.Mandrake(1), qs.GardenSpider(2), qs.CherryBomb(1)]
 
   // Need to order the returned bag, which will have been shuffled
-  let got = player.evaluate_chip(get_test_strategy(), qs.Mandrake(1), orig_bag, orig_pot, 1)
+  let got = player.evaluate_chip(1, get_test_strategy(), qs.Mandrake(1), orig_bag, orig_pot, 1)
   assert got == #(new_bag, new_pot, 1) as "Picking a mandrake doesn't return a non-cherry-bomb"
+}
+
+// Test mandrake behaviour but with chip actions declined
+pub fn evaluate_mandrake_no_chip_action_test() {
+  let orig_bag = [qs.Pumpkin, qs.GardenSpider(1)]
+  let orig_pot = [qs.CherryBomb(2), qs.CherryBomb(1)]
+
+  let new_bag = [qs.Pumpkin, qs.GardenSpider(1)]
+  let new_pot = [qs.Mandrake(1), qs.CherryBomb(2), qs.CherryBomb(1)]
+
+  let strategy_noaction = strategy.Strategy(..get_test_strategy(),
+    take_chip_action: fn(_turn, _chip, _pot) { False })
+
+  // Need to order the returned bag, which will have been shuffled
+  let got = player.evaluate_chip(1, strategy_noaction, qs.Mandrake(1), orig_bag, orig_pot, 3)
+  assert got == #(new_bag, new_pot, 3) as "Picking a mandrake with no action does nothing"
 }
 
 // Quick and dirty lexicographical ordering for arbitrary objects
