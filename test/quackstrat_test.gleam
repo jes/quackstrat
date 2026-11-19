@@ -1,3 +1,4 @@
+import qs
 import quackstrat
 
 import gleeunit
@@ -7,6 +8,28 @@ import gleam/list
 
 pub fn main() -> Nil {
   gleeunit.main()
+}
+
+pub fn chip_bonuses_test() {
+  // 1 spider, 2 moth wins => 1 ruby, 1 droplet
+  assert quackstrat.calculate_chip_bonuses(
+    [qs.Hawkmoth, qs.GardenSpider(2), qs.Pumpkin, qs.Hawkmoth], [[], [qs.Hawkmoth]]) == #(1, 0, 1)
+
+  // 4 ghosts => 2 points, 1 droplet
+  assert quackstrat.calculate_chip_bonuses(
+    [qs.GhostBreath, qs.GhostBreath, qs.GhostBreath, qs.GhostBreath], [[], []]) == #(0, 2, 1)
+
+  // 2 moth wins, 2 ghosts => 2 rubies, 1 point, 1 droplet
+  assert quackstrat.calculate_chip_bonuses(
+    [qs.GhostBreath, qs.Hawkmoth, qs.GhostBreath], [[qs.CherryBomb(1)], []]) == #(2, 1, 1)
+
+  // 1 invalid spider, 1 moth win, 1 ghost => 1 point, 1 droplet
+  assert quackstrat.calculate_chip_bonuses(
+    [qs.GhostBreath, qs.GardenSpider(1), qs.Pumpkin, qs.Hawkmoth], [[qs.Hawkmoth], []]) == #(0, 1, 1)
+
+  // 2 moth wins, 3 ghosts => 1 ruby, 2 points, 2 droplet
+  assert quackstrat.calculate_chip_bonuses(
+    [qs.Hawkmoth, qs.GhostBreath, qs.GhostBreath, qs.GhostBreath], [[], []]) == #(1, 2, 2)
 }
 
 pub fn rat_tails_test() {

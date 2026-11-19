@@ -106,50 +106,13 @@ fn run_game(game: Game) -> qs.GameResult {
   let players = list.map(players, fn(p) {
     let assert option.Some(player.TurnResult(_, pot, _, _)) = p.turn_result as "No turn result found"
 
-    // Tally bonuses from Spiders, Ghosts and Moths
-    let spider_rubies = pot
-      |> list.reverse
-      |> list.take(2)
-      |> list.count(fn(chip) {
-        case chip {
-          qs.GardenSpider(_) -> True
-          _ -> False
-        }
-      })
-
-    let ghost_breaths = pot
-      |> list.count(fn(chip) { chip == qs.GhostBreath })
-
-    let hawkmoths = pot
-      |> list.count(fn(chip) { chip == qs.Hawkmoth })
-    let moth_wins = get_neighbours(players, p)
-      |> list.count(fn(neighbour) {
+    let neighbour_pots = get_neighbours(players, p)
+      |> list.map(fn(neighbour) {
         let assert option.Some(player.TurnResult(_, neighbour_pot, _, _)) = neighbour.turn_result
-        list.count(neighbour_pot, fn(neighbour_chip) { neighbour_chip == qs.Hawkmoth }) < hawkmoths
+        neighbour_pot
       })
 
-    // This is such idiotic syntax. Fighting the language again.
-    let extra_rubies = spider_rubies + case ghost_breaths {
-      2 -> 1
-      _ -> 0
-    } + case moth_wins {
-      2 -> 1
-      _ -> 0
-    }
-
-    let extra_points = case ghost_breaths {
-      0 -> 0
-      1 | 2 -> 1
-      _ -> 2
-    }
-
-    let extra_droplet = case ghost_breaths {
-      g if g > 2 -> 1
-      _ -> 0
-    } + case moth_wins {
-      m if m > 0 -> 1
-      _ -> 0
-    }
+    let #(extra_rubies, extra_points, extra_droplet) = calculate_chip_bonuses(pot, neighbour_pots)
 
     player.Player(..p,
       rubies: p.rubies + extra_rubies,
@@ -356,6 +319,53 @@ fn validate_ruby_actions(ruby_actions: List(qs.RubyAction), rubies: Int, flask_f
       }
     }
   }
+}
+
+pub fn calculate_chip_bonuses(pot: List(qs.Chip), neighbour_pots: List(List(qs.Chip))) -> #(Int, Int, Int) {
+  // Tally bonuses from Spiders, Ghosts and Moths
+  let spider_rubies = pot
+    |> list.reverse
+    |> list.take(2)
+    |> list.count(fn(chip) {
+      case chip {
+        qs.GardenSpider(_) -> True
+        _ -> False
+      }
+    })
+
+  let ghost_breaths = pot
+    |> list.count(fn(chip) { chip == qs.GhostBreath })
+
+  let hawkmoths = pot
+    |> list.count(fn(chip) { chip == qs.Hawkmoth })
+  let moth_wins = neighbour_pots
+    |> list.count(fn(neighbour_pot) {
+      list.count(neighbour_pot, fn(neighbour_chip) { neighbour_chip == qs.Hawkmoth }) < hawkmoths
+    })
+
+  // Ghosts & Moths award a ruby on exactly 2 chips or 2 wins respectively
+  let extra_rubies = spider_rubies + case ghost_breaths, moth_wins {
+    2, 2 -> 2
+    2, _ -> 1
+    _, 2 -> 1
+    _, _ -> 0
+  }
+
+  let extra_points = case ghost_breaths {
+    0 -> 0
+    1 | 2 -> 1
+    _ -> 2
+  }
+
+  // Ghosts & Moths both award a droplet on 3+ chips or any wins respectively
+  let extra_droplet = case ghost_breaths, moth_wins {
+    g, m if g > 2 && m > 0 -> 2
+    g, _ if g > 2 -> 1
+    _, m if m > 0 -> 1
+    _, _ -> 0
+  }
+
+  #(extra_rubies, extra_points, extra_droplet)
 }
 
 // Given a highest point total, get the positions on the infinite scoring track with rat tails
