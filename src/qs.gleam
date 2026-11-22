@@ -1,3 +1,10 @@
+import gleam/int
+import gleam/io
+import gleam/list
+import gleam/string
+
+import prng/random
+
 pub type GameResult {
   GameResult(
     standings: List(#(String, Int, List(Chip))),
@@ -32,6 +39,45 @@ pub type Chip {
   Hawkmoth
   GardenSpider(value: Int)
   GhostBreath
+}
+
+// Seeded shuffle for testing purposes
+const fixed_rand = False
+const prng_seed = 42
+pub fn random(max: Int) -> Int {
+  case fixed_rand {
+    False -> int.random(max)
+    True -> {
+      let #(rand_int, _next_seed) = random.int(0, max - 1)
+        |> random.step(random.new_seed(prng_seed))
+      rand_int
+    }
+  }
+}
+pub fn shuffle(input: List(a)) -> List(a) {
+  case fixed_rand {
+    False -> list.shuffle(input)
+    True -> {
+      let #(shuffled, _next_seed) = random.shuffle(input)
+        |> random.step(random.new_seed(prng_seed))
+      shuffled
+    }
+  }
+}
+
+// Debug output for testing purposes
+const debug_output = False
+pub fn debug(text: String) {
+  case debug_output {
+    True -> { io.println(text) }
+    False -> Nil
+  }
+}
+pub fn debug_value(thing) {
+  case debug_output {
+    True -> { io.println(string.inspect(thing)) }
+    False -> Nil
+  }
 }
 
 pub fn available_chip_costs(turn: Int) -> List(#(Chip, Int)) {

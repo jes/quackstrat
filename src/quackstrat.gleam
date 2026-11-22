@@ -16,6 +16,7 @@ pub const initial_rat_tails = [1, 4, 7, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 
 // Data clarifications:
 // * ingredients = list of all chips carried from one turn to the next
 // * bag = list of chips that are currently in the player's hand (not the pot)
+// * pot = list of chips in the potion, collected in reverse order during potions phase
 //
 // * points = victory points, around the central tracker
 // * score = turn result that can be spent on new ingredient chips
@@ -39,6 +40,96 @@ pub fn main() -> Nil {
   }
 }
 
+fn run_potion_round(players: List(player.Player), turn: Int) -> List(player.Player) {
+  qs.debug("Running potion round " <> int.to_string(turn))
+
+  // For each player, allow them to play one turn if they don't already have a result
+  let players = list.map(players, fn(player) {
+    let progress = player.turn_progress
+    let bombs = player.calculate_bombs(progress)
+
+    case player.turn_result, player.strategy.pick_chip(turn, progress.bag, progress.pot, bombs, player.rubies, player.flask_full) {
+      // Player already has a result, no further action
+      option.Some(_), _ -> {
+        qs.debug("Player " <> int.to_string(player.seat) <> " already has a result")
+        player
+      }
+
+      // Player elects to stop drawing chips, calculate result
+      option.None, False -> {
+        qs.debug("Player " <> int.to_string(player.seat) <> " elects to stop")
+        let turn_result = player.get_turn_result(progress, False)
+        player.Player(..player, turn_result: option.Some(turn_result))
+      }
+
+      // Player picks a new chip from their (already shuffled) bag
+      option.None, True -> {
+        case progress.bag {
+
+          [] -> {
+            qs.debug("Player " <> int.to_string(player.seat) <> " has no chips left")
+            // Player has no more chips, calculate result
+            let turn_result = player.get_turn_result(progress, False)
+            player.Player(..player, turn_result: option.Some(turn_result))
+          }
+
+          [original_chip, ..rest_of_bag] -> {
+            // Some chip logic needs to happen here, e.g. toadstool advancement. Needs to happen here,
+            // otherwise the player can't act on the updated information and has an inaccurate pot.
+            qs.debug("Player " <> int.to_string(player.seat) <> " picks a " <> string.inspect(original_chip))
+            let chip = case original_chip {
+              qs.Toadstool(value) -> {
+                case list.count(progress.pot, fn(chip) { chip == qs.Pumpkin }) {
+                  p if p > 2 -> qs.Toadstool(value + 2)
+                  p if p > 0 -> qs.Toadstool(value + 1)
+                  _ -> original_chip
+                }
+              }
+              _ -> original_chip
+            }
+
+            // Evaluate this chip and return an updated turn state
+            let updated_progress = player.evaluate_chip(
+              turn, player.strategy, chip, player.TurnProgress(rest_of_bag, progress.pot)
+            )
+            qs.debug("Player " <> int.to_string(player.seat) <> " picks a " <> string.inspect(original_chip) <> ", bombs is now " <> int.to_string(player.calculate_bombs(updated_progress)))
+
+            case player.calculate_bombs(updated_progress) {
+              bombs if bombs > 7 -> { // Exploded!
+                qs.debug("Player " <> int.to_string(player.seat) <> " exploded!")
+                let turn_result = player.get_turn_result(updated_progress, True)
+                player.Player(..player, turn_result: option.Some(turn_result))
+              }
+              _ -> {
+                case chip {
+                  qs.CherryBomb(_) -> {
+                    // Decide whether the player wants to use their flask after drawing a cherry bomb
+                    case player.flask_full && player.strategy.use_flask(turn) {
+                      True -> {
+                        // This uses the _old_ progress state because we've returned the chip
+                        let turn_progress = player.TurnProgress(qs.shuffle(progress.bag), progress.pot)
+                        player.Player(..player, flask_full: False, turn_progress: turn_progress)
+                      }
+                      False -> player.Player(..player, turn_progress: updated_progress)
+                    }
+                  }
+                  _ -> player.Player(..player, turn_progress: updated_progress)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  })
+
+  let turn_completed = list.fold(players, True, fn(acc, p) { acc && option.is_some(p.turn_result) })
+  case turn_completed {
+    True -> players
+    False -> run_potion_round(players, turn)
+  }
+}
+
 fn run_game(game: Game) -> qs.GameResult {
   io.println("")
   io.println("Turn " <> int.to_string(game.turn))
@@ -54,25 +145,14 @@ fn run_game(game: Game) -> qs.GameResult {
   }
 
   // Potions Phase
-  let players = list.map(players, fn(p) {
-    let #(player, pot, exploded) = player.prepare_potion(game.turn, p, list.shuffle(p.ingredients), [], 0)
-
-    // Evaluation Phase starts, calculate how far we got
-    let turn_position = list.fold(pot, 0, fn(position, chip) {
-      case chip {
-        qs.CherryBomb(v) -> position + v
-        qs.Pumpkin -> position + 1
-        qs.CrowSkull(v) -> position + v
-        qs.Toadstool(v) -> position + v
-        qs.Mandrake(v) -> position + v
-        qs.Hawkmoth -> position + 1
-        qs.GardenSpider(v) -> position + v
-        qs.GhostBreath -> position + 1
-      }
+  let players = players
+    |> list.map(fn(p) {
+      player.Player(..p,
+        turn_progress: player.TurnProgress(qs.shuffle(p.ingredients), []),
+        turn_result: option.None,
+      )
     })
-
-    player.Player(..player, turn_result: option.Some(player.TurnResult(turn_position, pot, exploded, 0)))
-  })
+    |> run_potion_round(game.turn)
 
   // Evaluation Phase A: Bonus Die
   let highest_eligible_position = players
@@ -83,13 +163,14 @@ fn run_game(game: Game) -> qs.GameResult {
       }
     })
     |> list.max(int.compare)
-    |> result.unwrap(0)
+    |> result.unwrap(-1)
+  qs.debug("Highest eligible position: " <> int.to_string(highest_eligible_position))
 
   let players = list.map(players, fn(p) {
     case p.turn_result {
       option.Some(player.TurnResult(position, _, False, _)) if position == highest_eligible_position -> {
         let bonus_die = roll_bonus_die()
-        io.println("Bonus die awarded to player " <> int.to_string(p.seat) <> ", who rolls " <> string.inspect(bonus_die))
+        qs.debug("Bonus die awarded to player " <> int.to_string(p.seat) <> ", who rolls " <> string.inspect(bonus_die))
 
         case bonus_die {
           qs.BonusVP(value) -> player.Player(..p, victory_points: p.victory_points + value)
@@ -135,7 +216,7 @@ fn run_game(game: Game) -> qs.GameResult {
       )
       False -> {
         let new_chips = p.strategy.buy_ingredients(game.turn, p.ingredients, score)
-        io.println("Player " <> int.to_string(p.seat) <> " (" <> int.to_string(score) <> " coins) buying chips " <> string.inspect(new_chips))
+        qs.debug("Player " <> int.to_string(p.seat) <> " (" <> int.to_string(score) <> " coins) buying chips " <> string.inspect(new_chips))
 
         case validate_new_ingredients(game.turn, score, new_chips) {
           Ok(new_chip_cost) -> {
@@ -387,7 +468,7 @@ pub fn rat_tail_positions(highest_points: Int, accumulator: List(Int)) -> List(I
 fn roll_bonus_die() -> qs.BonusDie {
   // Possibly syntax overkill, sue me
   [qs.BonusVP(1), qs.BonusVP(2), qs.BonusRuby, qs.BonusDroplet, qs.BonusPumpkin]
-    |> list.shuffle
+    |> qs.shuffle
     |> list.first
     |> result.unwrap(qs.BonusPumpkin)
 }

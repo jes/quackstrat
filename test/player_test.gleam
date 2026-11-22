@@ -31,12 +31,19 @@ fn get_test_strategy() {
 pub fn evaluate_cherry_bomb_test() {
   let orig_bag = [qs.Pumpkin, qs.GardenSpider(1)]
   let orig_pot = [qs.CherryBomb(2)]
+  let orig_progress = player.TurnProgress(orig_bag, orig_pot)
 
   let new_bag = [qs.Pumpkin, qs.GardenSpider(1)]
   let new_pot = [qs.CherryBomb(3), qs.CherryBomb(2)]
+  let new_progress = player.TurnProgress(new_bag, new_pot)
 
-  let got = player.evaluate_chip(1, get_test_strategy(), qs.CherryBomb(3), orig_bag, orig_pot, 2)
-  assert got == #(new_bag, new_pot, 5) as "Picking a cherry bomb increases bomb value"
+  let got = player.evaluate_chip(1, get_test_strategy(), qs.CherryBomb(3), orig_progress)
+  assert got == new_progress as "Picking a cherry bomb increases bombs in pot"
+
+  let orig_bombs = 2
+  let new_bombs = 5
+  assert player.calculate_bombs(orig_progress) == orig_bombs
+  assert player.calculate_bombs(new_progress) == new_bombs
 }
 
 // Test crow skull recursive behaviour
@@ -59,56 +66,68 @@ pub fn evaluate_crow_skull_test() {
 
   let orig_bag = [qs.CrowSkull(1), qs.CrowSkull(4), qs.CrowSkull(2), qs.CrowSkull(2)]
   let orig_pot = []
+  let orig_progress = player.TurnProgress(orig_bag, orig_pot)
 
   let new_bag = []
   let new_pot = [qs.CrowSkull(1), qs.CrowSkull(2), qs.CrowSkull(2), qs.CrowSkull(4), qs.CrowSkull(2)]
+  let new_progress = player.TurnProgress(new_bag, new_pot)
 
-  let got = player.evaluate_chip(1, recursive_strategy, qs.CrowSkull(2), orig_bag, orig_pot, 0)
-  assert got == #(new_bag, new_pot, 0) as "Recursive crow skulls can empty a bag in a single pick"
+  let got = player.evaluate_chip(1, recursive_strategy, qs.CrowSkull(2), orig_progress)
+  assert got == new_progress as "Recursive crow skulls can empty a bag in a single pick"
 }
 
 // Test mandrake behaviour (return cherry bomb to the bag)
 pub fn evaluate_mandrake_bomb_test() {
   let orig_bag = [qs.Pumpkin, qs.GardenSpider(1)]
   let orig_pot = [qs.CherryBomb(2), qs.CherryBomb(1)]
+  let orig_progress = player.TurnProgress(orig_bag, orig_pot)
 
   let new_bag = [qs.CherryBomb(2), qs.Pumpkin, qs.GardenSpider(1)]
   let new_pot = [qs.Mandrake(1), qs.CherryBomb(1)]
+  let new_progress = player.TurnProgress(new_bag, new_pot)
 
   // Need to order the returned bag, which will have been shuffled
-  let #(got_bag, got_pot, got_bombs)
-    = player.evaluate_chip(1, get_test_strategy(), qs.Mandrake(1), orig_bag, orig_pot, 3)
-  assert #(list.sort(got_bag, cmp), got_pot, got_bombs) == #(list.sort(new_bag, cmp), new_pot, 1)
+  let got = player.evaluate_chip(1, get_test_strategy(), qs.Mandrake(1), orig_progress)
+  assert #(list.sort(got.bag, cmp), got.pot) == #(list.sort(new_progress.bag, cmp), new_progress.pot)
     as "Picking a mandrake returns a cherry bomb"
+
+  let orig_bombs = 3
+  let new_bombs = 1
+  assert player.calculate_bombs(orig_progress) == orig_bombs
+  assert player.calculate_bombs(new_progress) == new_bombs
 }
 
 // Test mandrake behaviour (don't return non-cherry-bomb to the bag)
 pub fn evaluate_mandrake_nobomb_test() {
   let orig_bag = [qs.Pumpkin, qs.GardenSpider(1)]
   let orig_pot = [qs.GardenSpider(2), qs.CherryBomb(1)]
+  let orig_progress = player.TurnProgress(orig_bag, orig_pot)
 
   let new_bag = [qs.Pumpkin, qs.GardenSpider(1)]
   let new_pot = [qs.Mandrake(1), qs.GardenSpider(2), qs.CherryBomb(1)]
+  let new_progress = player.TurnProgress(new_bag, new_pot)
 
   // Need to order the returned bag, which will have been shuffled
-  let got = player.evaluate_chip(1, get_test_strategy(), qs.Mandrake(1), orig_bag, orig_pot, 1)
-  assert got == #(new_bag, new_pot, 1) as "Picking a mandrake doesn't return a non-cherry-bomb"
+  assert player.evaluate_chip(1, get_test_strategy(), qs.Mandrake(1), orig_progress)
+    == new_progress as "Picking a mandrake doesn't return a non-cherry-bomb"
 }
 
 // Test mandrake behaviour but with chip actions declined
 pub fn evaluate_mandrake_no_chip_action_test() {
   let orig_bag = [qs.Pumpkin, qs.GardenSpider(1)]
   let orig_pot = [qs.CherryBomb(2), qs.CherryBomb(1)]
+  let orig_progress = player.TurnProgress(orig_bag, orig_pot)
 
   let new_bag = [qs.Pumpkin, qs.GardenSpider(1)]
   let new_pot = [qs.Mandrake(1), qs.CherryBomb(2), qs.CherryBomb(1)]
+  let new_progress = player.TurnProgress(new_bag, new_pot)
 
   let strategy_noaction = strategy.Strategy(..get_test_strategy(),
     take_chip_action: fn(_turn, _chip, _pot) { False })
 
   // Need to order the returned bag, which will have been shuffled
-  let got = player.evaluate_chip(1, strategy_noaction, qs.Mandrake(1), orig_bag, orig_pot, 3)
-  assert got == #(new_bag, new_pot, 3) as "Picking a mandrake with no action does nothing"
+  assert player.evaluate_chip(1, strategy_noaction, qs.Mandrake(1), orig_progress)
+    == new_progress as "Picking a mandrake with no action does nothing"
 }
 
 // Quick and dirty lexicographical ordering for arbitrary objects

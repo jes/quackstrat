@@ -1,8 +1,9 @@
 import qs
 
-import gleam/int
 import gleam/list
 import gleam/option
+
+// Keep it third-party friendly in here, limited custom types, precompute things
 
 // Places where strategy matters:
 // * Do they draw another chip?
@@ -42,7 +43,7 @@ pub fn explosive_investor() -> Strategy {
       case turn {
         1 | 2 | 3 -> True
         _ -> {
-          int.random(10) > 2
+          qs.random(10) > 2
         }
       }
     },
