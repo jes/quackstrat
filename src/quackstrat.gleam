@@ -1,6 +1,7 @@
 import qs
 import player
 
+import gleam/dict
 import gleam/list
 import gleam/int
 import gleam/io
@@ -41,8 +42,6 @@ pub fn main() -> Nil {
 }
 
 fn run_potion_round(players: List(player.Player), turn: Int) -> List(player.Player) {
-  qs.debug("Running potion round " <> int.to_string(turn))
-
   // For each player, allow them to play one turn if they don't already have a result
   let players = list.map(players, fn(player) {
     let progress = player.turn_progress
@@ -305,7 +304,6 @@ fn get_neighbours(players: List(player.Player), this: player.Player) -> List(pla
   let right_idx = { this.seat + 1 } % num_players
 
   let neighbours = players |> list.filter(fn(p) { p.seat == left_idx || p.seat == right_idx })
-  assert list.length(neighbours) == 2 // XXX remove asserts once this is tested
   neighbours
 }
 
@@ -335,9 +333,8 @@ fn validate_new_ingredients(turn: Int, coins: Int, chips: List(qs.Chip)) -> Resu
   let available_chip_costs = qs.available_chip_costs(turn)
 
   // Chips are valid for this game turn
-  let available_chips = available_chip_costs |> list.map(fn(chip_cost_tuple) { chip_cost_tuple.0 })
   let valid_chips = chips |> list.fold(True, fn(acc, chip) {
-    acc && list.contains(available_chips, chip)
+    acc && dict.has_key(available_chip_costs, chip)
   })
 
   // Up to 2 chips, must be unique types
@@ -357,12 +354,7 @@ fn validate_new_ingredients(turn: Int, coins: Int, chips: List(qs.Chip)) -> Resu
 
   // Can't exceed the coins available
   let total_cost = chips |> list.fold(0, fn(acc, chip) {
-    let chip_cost = available_chip_costs |> list.find_map(fn(chip_cost_tuple) {
-      case chip_cost_tuple.0 {
-        x if x == chip -> Ok(chip_cost_tuple.1)
-        _ -> Error(Nil)
-      }
-    })
+    let chip_cost = dict.get(available_chip_costs, chip)
     acc + result.unwrap(chip_cost, 0)
   })
 

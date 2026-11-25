@@ -1,3 +1,4 @@
+import gleam/dict
 import gleam/int
 import gleam/io
 import gleam/list
@@ -80,13 +81,13 @@ pub fn debug_value(thing) {
   }
 }
 
-pub fn available_chip_costs(turn: Int) -> List(#(Chip, Int)) {
-  // Invariant: returns all available chips in ascending order of coin cost
-  case turn {
+pub fn available_chip_costs(turn: Int) -> dict.Dict(Chip, Int) {
+  let chip_costs = case turn {
     1 -> chips_turn1
     2 -> chips_turn2
     _ -> chips_all
   }
+  dict.from_list(chip_costs)
 }
 
 const chips_turn1 = [

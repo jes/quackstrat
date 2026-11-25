@@ -1,5 +1,7 @@
 import qs
 
+import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option
 
@@ -55,10 +57,10 @@ pub fn explosive_investor() -> Strategy {
         9 -> []
         _ -> {
           // Optimise for high-value single chips instead of maximising cost
-          let available = qs.available_chip_costs(turn)
-          case max_affordable_coin(available, coins) {
+          let chip_costs = dict.to_list(qs.available_chip_costs(turn))
+          case max_affordable_chip(chip_costs, coins) {
             Ok(choice_1) -> {
-              case max_affordable_coin(available, coins - choice_1.1) {
+              case max_affordable_chip(chip_costs, coins - choice_1.1) {
                 Ok(choice_2) -> [choice_1.0, choice_2.0]
                 _ -> [choice_1.0]
               }
@@ -73,9 +75,8 @@ pub fn explosive_investor() -> Strategy {
   )
 }
 
-fn max_affordable_coin(chip_costs: List(#(qs.Chip, Int)), coins: Int) -> Result(#(qs.Chip, Int), Nil) {
-  // XXX this doesn't seem to work, a player with 8 coins buys nothing??
-  list.find(list.reverse(chip_costs), fn(chip_cost) {
-    chip_cost.1 <= coins
-  })
+fn max_affordable_chip(chip_costs: List(#(qs.Chip, Int)), coins: Int) -> Result(#(qs.Chip, Int), Nil) {
+  chip_costs
+    |> list.sort(fn(a, b) { int.compare(b.1, a.1) })
+    |> list.find(fn(chip_cost) { chip_cost.1 <= coins })
 }

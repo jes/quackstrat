@@ -80,8 +80,8 @@ pub fn get_turn_result(progress: TurnProgress, exploded: Bool) -> TurnResult {
     }
   })
 
-  // TODO actually calculate and use coins_spent if necessary
   // Pot is reversed here (chips were prepended during potions phase)
+  // `coins_spent` will be set when `buy_ingredients()` is run
   TurnResult(position, list.reverse(progress.pot), exploded, 0)
 }
 
