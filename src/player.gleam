@@ -1,14 +1,17 @@
 import qs
 import strategy
 
+import gleam/json
 import gleam/list
 import gleam/option
 
 pub type Player {
   Player(
     seat: Int,
+    store: json.Json,
     strategy: strategy.Strategy,
     ingredients: List(qs.Chip),
+    latest_purchases: List(qs.Chip),
     victory_points: Int,
     rubies: Int,
     flask_full: Bool,
@@ -35,6 +38,22 @@ pub type TurnResult {
   )
 }
 
+pub fn get_public_state(player: Player) -> strategy.PublicState {
+  strategy.PublicState(
+    player.seat,
+    player.ingredients,
+    player.latest_purchases,
+    player.turn_progress.pot,
+    get_pot_position(player.turn_progress.pot),
+    calculate_bombs(player.turn_progress.pot) > 7,
+    player.victory_points,
+    player.rubies,
+    player.flask_full,
+    player.droplet,
+    player.rat_tails,
+  )
+}
+
 pub fn get_players() {
   init_players([
     strategy.explosive_investor(),
@@ -48,8 +67,10 @@ fn init_players(strategies: List(strategy.Strategy)) -> List(Player) {
   list.index_map(strategies, fn(strategy, idx) {
     Player(
       seat: idx,
+      store: json.null(),
       strategy: strategy,
       ingredients: get_starting_ingredients(),
+      latest_purchases: [],
       victory_points: 0,
       rubies: 0,
       flask_full: True,
@@ -65,9 +86,9 @@ pub fn get_starting_ingredients() -> List(qs.Chip) {
   list.flatten([[qs.GardenSpider(1), qs.Pumpkin, qs.CherryBomb(3)], list.repeat(qs.CherryBomb(2), 2), list.repeat(qs.CherryBomb(1), 4)])
 }
 
-pub fn get_turn_result(progress: TurnProgress, exploded: Bool) -> TurnResult {
-  // Calculate how far we got on a turn with a completed (or exploded) potion
-  let position = list.fold(progress.pot, 0, fn(position, chip) {
+// TODO does this need to move to `qs` so users can call it from strategy?
+pub fn get_pot_position(pot: List(qs.Chip)) -> Int {
+  list.fold(pot, 0, fn(position, chip) {
     case chip {
       qs.CherryBomb(v) -> position + v
       qs.Pumpkin -> position + 1
@@ -79,6 +100,11 @@ pub fn get_turn_result(progress: TurnProgress, exploded: Bool) -> TurnResult {
       qs.GhostBreath -> position + 1
     }
   })
+}
+
+pub fn get_turn_result(progress: TurnProgress, exploded: Bool) -> TurnResult {
+  // Calculate how far we got on a turn with a completed (or exploded) potion
+  let position = get_pot_position(progress.pot)
 
   // Pot is reversed here (chips were prepended during potions phase)
   // `coins_spent` will be set when `buy_ingredients()` is run
@@ -87,10 +113,12 @@ pub fn get_turn_result(progress: TurnProgress, exploded: Bool) -> TurnResult {
 
 // This is called when we have removed a chip from the bag and not yet placed it in the pot.
 // No bomb threshold calculations happen here.
+// TODO we'll need to pass back the json state somehow here - maybe best to pass back the full player
 pub fn evaluate_chip(turn: Int, strategy: strategy.Strategy, chip: qs.Chip, progress: TurnProgress) -> TurnProgress {
 
   // Let the player influence whether they want to take chip actions
-  let take_action = strategy.take_chip_action(turn, chip, progress.pot)
+  let ctx = strategy.ChipActionCtx(chip, progress.pot)
+  let take_action = strategy.take_chip_action(turn, json.null(), ctx) // XXX
 
   case chip {
     qs.CherryBomb(_) -> TurnProgress(progress.bag, [chip, ..progress.pot])
@@ -98,16 +126,16 @@ pub fn evaluate_chip(turn: Int, strategy: strategy.Strategy, chip: qs.Chip, prog
       let selection = list.take(progress.bag, value)
       case take_action, selection {
         _, [] -> TurnProgress(progress.bag, [chip, ..progress.pot])
-        False, _ -> TurnProgress(progress.bag, [chip, ..progress.pot])
-        True, selection -> {
-          case strategy.select_crowskull_chip(turn, selection) {
-            option.Some(choice) -> {
+        #(_store, False), _ -> TurnProgress(progress.bag, [chip, ..progress.pot])
+        #(_store, True), selection -> {
+          case strategy.select_crowskull_chip(turn, json.null(), strategy.CrowSkullChoiceCtx(selection)) { // XXX
+            #(_store, option.Some(choice)) -> {
               // We need to get the remaining ingredients in the bag minus this chip choice
               let new_bag = remove_first_matching(progress.bag, fn(cmp) { cmp == choice })
               evaluate_chip(turn, strategy, choice,
                 TurnProgress(qs.shuffle(new_bag), [chip, ..progress.pot]))
             }
-            _ -> TurnProgress(qs.shuffle([chip, ..progress.bag]), progress.pot)
+            #(_store, _) -> TurnProgress(qs.shuffle([chip, ..progress.bag]), progress.pot)
           }
         }
       }
@@ -115,17 +143,18 @@ pub fn evaluate_chip(turn: Int, strategy: strategy.Strategy, chip: qs.Chip, prog
     qs.Mandrake(_value) -> {
       case take_action, progress.pot {
         // If we've got a cherry bomb in the last pot position, put it back in the bag
-        True, [qs.CherryBomb(_) as bomb_chip, ..rest_of_pot]
+        #(_store, True), [qs.CherryBomb(_) as bomb_chip, ..rest_of_pot]
           -> TurnProgress(qs.shuffle([bomb_chip, ..progress.bag]), [chip, ..rest_of_pot])
-        _, _ -> TurnProgress(progress.bag, [chip, ..progress.pot])
+        #(_store, _), _ -> TurnProgress(progress.bag, [chip, ..progress.pot])
       }
     }
     _ -> TurnProgress(progress.bag, [chip, ..progress.pot])
   }
 }
 
-pub fn calculate_bombs(progress: TurnProgress) -> Int {
-  progress.pot |> list.fold(0, fn(acc, chip) {
+// TODO does this need to move to `qs` so users can call it from strategy?
+pub fn calculate_bombs(pot: List(qs.Chip)) -> Int {
+  pot |> list.fold(0, fn(acc, chip) {
     case chip {
       qs.CherryBomb(value) -> acc + value
       _ -> acc

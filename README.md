@@ -20,3 +20,5 @@ To be revised as more is implemented.
 * No final-round simultaneous turns
 * Players currently can't see each other
 * The bank of chips is considered infinite
+* A strategy failure mode is to crash the sim
+  * Could punish the player for making invalid choices instead?

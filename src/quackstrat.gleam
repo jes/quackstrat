@@ -1,3 +1,5 @@
+import gleam/json
+import strategy
 import qs
 import player
 
@@ -45,9 +47,22 @@ fn run_potion_round(players: List(player.Player), turn: Int) -> List(player.Play
   // For each player, allow them to play one turn if they don't already have a result
   let players = list.map(players, fn(player) {
     let progress = player.turn_progress
-    let bombs = player.calculate_bombs(progress)
 
-    case player.turn_result, player.strategy.pick_chip(turn, progress.bag, progress.pot, bombs, player.rubies, player.flask_full) {
+    // Build Pick Chip Context
+    let ctx = strategy.PickChipCtx(
+      player.seat,
+      player.ingredients,
+      progress.pot,
+      player.calculate_bombs(progress.pot),
+      player.rubies,
+      player.flask_full,
+      player.droplet,
+      player.rat_tails,
+      [], // XXX
+    )
+
+    // TODO there is no lazy evaluation in this case, so consider expanding the case
+    case player.turn_result, player.strategy.pick_chip(turn, json.null(), ctx) { // XXX
       // Player already has a result, no further action
       option.Some(_), _ -> {
         qs.debug("Player " <> int.to_string(player.seat) <> " already has a result")
@@ -55,21 +70,21 @@ fn run_potion_round(players: List(player.Player), turn: Int) -> List(player.Play
       }
 
       // Player elects to stop drawing chips, calculate result
-      option.None, False -> {
+      option.None, #(store, False) -> {
         qs.debug("Player " <> int.to_string(player.seat) <> " elects to stop")
         let turn_result = player.get_turn_result(progress, False)
-        player.Player(..player, turn_result: option.Some(turn_result))
+        player.Player(..player, store: store, turn_result: option.Some(turn_result))
       }
 
       // Player picks a new chip from their (already shuffled) bag
-      option.None, True -> {
+      option.None, #(store, True) -> {
         case progress.bag {
 
           [] -> {
             qs.debug("Player " <> int.to_string(player.seat) <> " has no chips left")
             // Player has no more chips, calculate result
             let turn_result = player.get_turn_result(progress, False)
-            player.Player(..player, turn_result: option.Some(turn_result))
+            player.Player(..player, store: store, turn_result: option.Some(turn_result))
           }
 
           [original_chip, ..rest_of_bag] -> {
@@ -91,28 +106,37 @@ fn run_potion_round(players: List(player.Player), turn: Int) -> List(player.Play
             let updated_progress = player.evaluate_chip(
               turn, player.strategy, chip, player.TurnProgress(rest_of_bag, progress.pot)
             )
-            qs.debug("Player " <> int.to_string(player.seat) <> " picks a " <> string.inspect(original_chip) <> ", bombs is now " <> int.to_string(player.calculate_bombs(updated_progress)))
+            qs.debug("Player " <> int.to_string(player.seat) <> " picks a " <> string.inspect(original_chip)
+              <> ", bombs is now " <> int.to_string(player.calculate_bombs(updated_progress.pot)))
 
-            case player.calculate_bombs(updated_progress) {
+            case player.calculate_bombs(updated_progress.pot) {
               bombs if bombs > 7 -> { // Exploded!
                 qs.debug("Player " <> int.to_string(player.seat) <> " exploded!")
                 let turn_result = player.get_turn_result(updated_progress, True)
-                player.Player(..player, turn_result: option.Some(turn_result))
+                player.Player(..player, store: store, turn_result: option.Some(turn_result))
               }
               _ -> {
                 case chip {
                   qs.CherryBomb(_) -> {
                     // Decide whether the player wants to use their flask after drawing a cherry bomb
-                    case player.flask_full && player.strategy.use_flask(turn) {
+                    case player.flask_full {
                       True -> {
-                        // This uses the _old_ progress state because we've returned the chip
-                        let turn_progress = player.TurnProgress(qs.shuffle(progress.bag), progress.pot)
-                        player.Player(..player, flask_full: False, turn_progress: turn_progress)
+                        case player.strategy.use_flask(turn, store, strategy.UseFlaskCtx) {
+                          #(store, True) -> {
+                            // This uses the _old_ progress state because we've returned the chip
+                            let turn_progress = player.TurnProgress(qs.shuffle(progress.bag), progress.pot)
+                            player.Player(..player, store: store, flask_full: False, turn_progress: turn_progress)
+                          }
+                          #(store, False) -> {
+                            // Seems redundant but the player might want to update their store after declining flask
+                            player.Player(..player, store: store, turn_progress: updated_progress)
+                          }
+                        }
                       }
-                      False -> player.Player(..player, turn_progress: updated_progress)
+                      False -> player.Player(..player, store: store, turn_progress: updated_progress)
                     }
                   }
-                  _ -> player.Player(..player, turn_progress: updated_progress)
+                  _ -> player.Player(..player, store: store, turn_progress: updated_progress)
                 }
               }
             }
@@ -205,38 +229,65 @@ fn run_game(game: Game) -> qs.GameResult {
   let players = list.map(players, fn(p) {
     let assert option.Some(player.TurnResult(position, pot, exploded, _)) = p.turn_result
       as { "No turn result found for " <> p.strategy.title <> " on turn " <> int.to_string(game.turn) }
-    let #(rubies, points, score) = board_scores(position)
+    let #(rubies, points, score) = board_scores(position, p.droplet, p.rat_tails)
 
-    case exploded && p.strategy.exploded_take_points(game.turn) {
-      // If player has exploded and takes the points, they don't select new ingredients
-      True -> player.Player(..p,
-        rubies: p.rubies + rubies,
-        victory_points: p.victory_points + points
-      )
+    case exploded {
       False -> {
-        let new_chips = p.strategy.buy_ingredients(game.turn, p.ingredients, score)
+
+        // If the player hasn't exploded, award them both victory points and new ingredients
+        let #(store, new_chips) = p.strategy.buy_ingredients(game.turn, p.store, strategy.BuyIngredientsCtx(p.ingredients, score))
         qs.debug("Player " <> int.to_string(p.seat) <> " (" <> int.to_string(score) <> " coins) buying chips " <> string.inspect(new_chips))
 
         case validate_new_ingredients(game.turn, score, new_chips) {
           Ok(new_chip_cost) -> {
-            case exploded {
-              // If the player has exploded and takes new chips, update ingredients and spent coins
-              True -> player.Player(..p,
-                rubies: p.rubies + rubies,
-                ingredients: list.append(p.ingredients, new_chips),
-                turn_result: option.Some(player.TurnResult(position, pot, exploded, new_chip_cost))
-              )
-              // If the player hasn't exploded, award them both victory points and new ingredients
-              False -> player.Player(..p,
-                rubies: p.rubies + rubies,
-                victory_points: p.victory_points + points,
-                ingredients: list.append(p.ingredients, new_chips),
-                turn_result: option.Some(player.TurnResult(position, pot, exploded, new_chip_cost))
-              )
-            }
+            player.Player(..p,
+              store: store,
+              rubies: p.rubies + rubies,
+              victory_points: p.victory_points + points,
+              ingredients: list.append(p.ingredients, new_chips),
+              latest_purchases: new_chips,
+              turn_result: option.Some(player.TurnResult(position, pot, exploded, new_chip_cost))
+            )
           }
           Error(problem) -> {
             panic as { "Invalid ingredient selection by " <> p.strategy.title <> ": " <> problem }
+          }
+        }
+      }
+
+      True -> {
+        case p.strategy.exploded_take_points(game.turn, p.store, strategy.ExplosionChoiceCtx) {
+
+          // If player has exploded and takes the points, they don't select new ingredients
+          #(store, True) -> {
+            player.Player(..p,
+              store: store,
+              rubies: p.rubies + rubies,
+              victory_points: p.victory_points + points,
+              latest_purchases: []
+            )
+          }
+
+          // If the player has exploded and takes new chips, update ingredients and spent coins
+          #(store, False) -> {
+            // Little bit of duplication here, fite me
+            let #(store, new_chips) = p.strategy.buy_ingredients(game.turn, store, strategy.BuyIngredientsCtx(p.ingredients, score))
+            qs.debug("Player " <> int.to_string(p.seat) <> " (" <> int.to_string(score) <> " coins) buying chips " <> string.inspect(new_chips))
+
+            case validate_new_ingredients(game.turn, score, new_chips) {
+              Ok(new_chip_cost) -> {
+                player.Player(..p,
+                  store: store,
+                  rubies: p.rubies + rubies,
+                  ingredients: list.append(p.ingredients, new_chips),
+                  latest_purchases: new_chips,
+                  turn_result: option.Some(player.TurnResult(position, pot, exploded, new_chip_cost))
+                )
+              }
+              Error(problem) -> {
+                panic as { "Invalid ingredient selection by " <> p.strategy.title <> ": " <> problem }
+              }
+            }
           }
         }
       }
@@ -245,11 +296,12 @@ fn run_game(game: Game) -> qs.GameResult {
 
   // Evaluation Phase F: End of Turn (spending rubies)
   let players = list.map(players, fn(p) {
-    let ruby_actions = p.strategy.ruby_actions(game.turn, p.rubies)
+    let #(store, ruby_actions) = p.strategy.ruby_actions(game.turn, p.store, strategy.RubyActionsCtx(p.rubies, p.flask_full, p.droplet))
     case validate_ruby_actions(ruby_actions, p.rubies, p.flask_full) {
       Ok(ruby_results) -> {
         let #(droplet_moves, flask_refill) = ruby_results
         player.Player(..p,
+          store: store,
           rubies: p.rubies - { list.length(ruby_actions) * 2 },
           droplet: p.droplet + droplet_moves,
           flask_full: p.flask_full || flask_refill,
@@ -279,7 +331,7 @@ fn run_game(game: Game) -> qs.GameResult {
     9 -> {
       let players = list.map(players, fn(p) {
         let assert option.Some(player.TurnResult(position, _, _, coins_spent)) = p.turn_result
-        let #(rubies, _, score) = board_scores(position)
+        let #(rubies, _, score) = board_scores(position, p.droplet, p.rat_tails)
 
         // Award players a point per 2 rubies or 5 coins
         player.Player(..p,
@@ -466,7 +518,11 @@ fn roll_bonus_die() -> qs.BonusDie {
 }
 
 // Return value: rubies, victory points, score
-fn board_scores(position: Int) -> #(Int, Int, Int) {
+// TODO should this be in `qs`?
+// TODO instruct users that they can use functions like this, particularly in pick_chip
+fn board_scores(position: Int, droplet: Int, rat_tails: Int) -> #(Int, Int, Int) {
+  let position = position + droplet + rat_tails
+
   let rubies = case position {
     5 | 9 | 13 | 16 | 20 | 24 | 28 | 30 | 34 | 36 | 40 | 42 | 46 | 50 | 52 -> 1
     _ -> 0

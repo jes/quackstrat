@@ -5,6 +5,7 @@ import strategy
 import gleeunit
 
 import gleam/int
+import gleam/json
 import gleam/list
 import gleam/option
 import gleam/order
@@ -17,13 +18,13 @@ pub fn main() -> Nil {
 fn get_test_strategy() {
   strategy.Strategy(
     title: "Test",
-    pick_chip: fn(_turn, _bag, _pot, _bombs, _rubies, _flask_full) { True },
-    use_flask: fn(_turn) { True },
-    ruby_actions: fn(_turn, _rubies) { [] },
-    exploded_take_points: fn(_turn) { True },
-    buy_ingredients: fn(_turn, _bag, _coins) { [] },
-    select_crowskull_chip: fn(_turn, _chips) { option.None },
-    take_chip_action: fn(_turn, _chip, _pot) { True },
+    pick_chip: fn(_turn, _store, _ctx) { #(json.null(), True) },
+    use_flask: fn(_turn, _store, _ctx) { #(json.null(), True) },
+    ruby_actions: fn(_turn, _store, _ctx) { #(json.null(), []) },
+    exploded_take_points: fn(_turn, _store, _ctx) { #(json.null(), True) },
+    buy_ingredients: fn(_turn, _store, _ctx) { #(json.null(), []) },
+    select_crowskull_chip: fn(_turn, _store, _ctx) { #(json.null(), option.None) },
+    take_chip_action: fn(_turn, _store, _ctx) { #(json.null(), True) },
   )
 }
 
@@ -42,15 +43,16 @@ pub fn evaluate_cherry_bomb_test() {
 
   let orig_bombs = 2
   let new_bombs = 5
-  assert player.calculate_bombs(orig_progress) == orig_bombs
-  assert player.calculate_bombs(new_progress) == new_bombs
+  assert player.calculate_bombs(orig_progress.pot) == orig_bombs
+  assert player.calculate_bombs(new_progress.pot) == new_bombs
 }
 
 // Test crow skull recursive behaviour
 pub fn evaluate_crow_skull_test() {
   // Define a strategy to prefer crow skulls over anything else
   let default_strategy = get_test_strategy()
-  let recursive_strategy = strategy.Strategy(..default_strategy, select_crowskull_chip: fn(_turn, chips) {
+  let recursive_strategy = strategy.Strategy(..default_strategy, select_crowskull_chip: fn(_turn, store, ctx) {
+    let assert strategy.CrowSkullChoiceCtx(chips) = ctx
     let selection = chips |> list.sort(fn(a, b) {
       case a, b {
         qs.CrowSkull(x), qs.CrowSkull(y) -> int.compare(y, x)
@@ -59,8 +61,8 @@ pub fn evaluate_crow_skull_test() {
         _, _ -> order.Eq
     }}) |> list.first()
     case selection {
-      Ok(chip) -> option.Some(chip)
-      _ -> option.None
+      Ok(chip) -> #(store, option.Some(chip))
+      _ -> #(store, option.None)
     }
   })
 
@@ -93,8 +95,8 @@ pub fn evaluate_mandrake_bomb_test() {
 
   let orig_bombs = 3
   let new_bombs = 1
-  assert player.calculate_bombs(orig_progress) == orig_bombs
-  assert player.calculate_bombs(new_progress) == new_bombs
+  assert player.calculate_bombs(orig_progress.pot) == orig_bombs
+  assert player.calculate_bombs(new_progress.pot) == new_bombs
 }
 
 // Test mandrake behaviour (don't return non-cherry-bomb to the bag)
@@ -123,7 +125,7 @@ pub fn evaluate_mandrake_no_chip_action_test() {
   let new_progress = player.TurnProgress(new_bag, new_pot)
 
   let strategy_noaction = strategy.Strategy(..get_test_strategy(),
-    take_chip_action: fn(_turn, _chip, _pot) { False })
+    take_chip_action: fn(_turn, _store, _ctx) { #(json.null(), False) })
 
   // Need to order the returned bag, which will have been shuffled
   assert player.evaluate_chip(1, strategy_noaction, qs.Mandrake(1), orig_progress)
