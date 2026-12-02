@@ -1,9 +1,36 @@
 import qs
 import strategy
 
+import gleam/int
+import gleam/io
 import gleam/json
 import gleam/list
 import gleam/option
+import gleam/string
+
+const max_memory_bytes = 128
+
+pub fn warn_invalid_decision(strategy_name: String, reason: String) -> Nil {
+  io.println(
+    "Warning: " <> strategy_name <> " strategy made an invalid decision "
+      <> "(" <> reason <> "); ignoring decision"
+  )
+}
+
+pub fn retain_memory(strategy_name: String, previous: json.Json, candidate: json.Json) -> json.Json {
+  let size = candidate |> json.to_string |> string.byte_size
+
+  case size <= max_memory_bytes {
+    True -> candidate
+    False -> {
+      io.println(
+        "Warning: " <> strategy_name <> " strategy memory is " <> int.to_string(size) <> " bytes "
+          <> "(maximum " <> int.to_string(max_memory_bytes) <> "); ignoring update"
+      )
+      previous
+    }
+  }
+}
 
 pub type Player {
   Player(
@@ -137,7 +164,7 @@ pub fn evaluate_chip(
       let context = get_context(new_progress)
 
       let #(candidate_store, take_action) = strategy.take_chip_action(turn, store, context, chip)
-      let store = strategy.retain_memory(strategy.title, store, candidate_store)
+      let store = retain_memory(strategy.title, store, candidate_store)
 
       let selection = list.take(progress.bag, value)
 
@@ -146,20 +173,25 @@ pub fn evaluate_chip(
         False, _ -> ChipEvaluation(store, new_progress, False)
         True, selection -> {
           let #(candidate_store, choice) = strategy.select_crowskull_chip(turn, store, context, selection)
-          let store = strategy.retain_memory(strategy.title, store, candidate_store)
+          let store = retain_memory(strategy.title, store, candidate_store)
 
           case choice {
             option.Some(choice) -> {
-              // We need to get the remaining ingredients in the bag minus this chip choice
-              let new_bag = remove_first_matching(progress.bag, fn(cmp) { cmp == choice })
-              evaluate_chip(
-                turn,
-                store,
-                get_context,
-                strategy,
-                choice,
-                TurnProgress(qs.shuffle(new_bag), new_pot),
-              )
+              case list.contains(selection, choice) {
+                True -> {
+                  // We need to get the remaining ingredients in the bag minus this chip choice
+                  let new_bag = remove_first_matching(progress.bag, fn(cmp) { cmp == choice })
+                  evaluate_chip(turn, store, get_context, strategy, choice,
+                    TurnProgress(qs.shuffle(new_bag), new_pot))
+                }
+                False -> {
+                  warn_invalid_decision(
+                    strategy.title,
+                    "selected a Crow Skull chip that was not offered: " <> string.inspect(choice),
+                  )
+                  ChipEvaluation(store, TurnProgress(qs.shuffle(progress.bag), new_pot), False)
+                }
+              }
             }
             option.None ->
               ChipEvaluation(store, TurnProgress(qs.shuffle(progress.bag), new_pot), False)
@@ -172,8 +204,9 @@ pub fn evaluate_chip(
       let new_pot = [chip, ..progress.pot]
       let new_progress = TurnProgress(progress.bag, new_pot)
       let context = get_context(new_progress)
+
       let #(candidate_store, take_action) = strategy.take_chip_action(turn, store, context, chip)
-      let store = strategy.retain_memory(strategy.title, store, candidate_store)
+      let store = retain_memory(strategy.title, store, candidate_store)
 
       case take_action, progress.pot {
         // If we've got a cherry bomb in the last pot position, put it back in the bag

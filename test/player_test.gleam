@@ -39,8 +39,8 @@ pub fn strategy_memory_limit_test() {
 
   assert string.byte_size(json.to_string(at_limit)) == 128
   assert string.byte_size(json.to_string(over_limit)) == 129
-  assert strategy.retain_memory("Test", previous, at_limit) == at_limit
-  assert strategy.retain_memory("Test", previous, over_limit) == previous
+  assert player.retain_memory("Test", previous, at_limit) == at_limit
+  assert player.retain_memory("Test", previous, over_limit) == previous
 }
 
 // Test that a cherry bomb increases bomb count
@@ -120,6 +120,29 @@ pub fn evaluate_crowskull_cherry_bomb_test() {
 
   assert evaluation.progress.pot == [qs.CherryBomb(1), qs.CrowSkull(1)]
   assert evaluation.cherry_bomb_added
+}
+
+pub fn evaluate_crowskull_rejects_unoffered_chip_test() {
+  let invalid_strategy =
+    strategy.Strategy(
+      ..get_test_strategy(),
+      select_crowskull_chip: fn(_turn, store, _ctx, _selection) {
+        #(store, option.Some(qs.CrowSkull(1)))
+      },
+    )
+  let evaluation =
+    player.evaluate_chip(
+      1,
+      json.null(),
+      fn(_progress) { get_test_context() },
+      invalid_strategy,
+      qs.CrowSkull(1),
+      player.TurnProgress([qs.Pumpkin], []),
+    )
+
+  assert evaluation.progress.bag == [qs.Pumpkin]
+  assert evaluation.progress.pot == [qs.CrowSkull(1)]
+  assert !evaluation.cherry_bomb_added
 }
 
 pub fn evaluate_chip_uses_updated_context_test() {

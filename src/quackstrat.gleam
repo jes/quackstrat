@@ -125,7 +125,7 @@ fn run_game(game: Game) -> qs.GameResult {
       False -> {
         // If the player hasn't exploded, award them both victory points and new ingredients
         let #(candidate_store, new_chips) = p.strategy.buy_ingredients(game.turn, p.store, context, score)
-        let store = strategy.retain_memory(p.strategy.title, p.store, candidate_store)
+        let store = player.retain_memory(p.strategy.title, p.store, candidate_store)
         qs.debug("Player " <> int.to_string(p.seat) <> " (" <> int.to_string(score) <> " coins) buying chips " <> string.inspect(new_chips))
 
         case validate_new_ingredients(game.turn, score, new_chips) {
@@ -140,14 +140,22 @@ fn run_game(game: Game) -> qs.GameResult {
             )
           }
           Error(problem) -> {
-            panic as { "Invalid ingredient selection by " <> p.strategy.title <> ": " <> problem }
+            player.warn_invalid_decision(p.strategy.title, "ingredient selection: " <> problem)
+            player.Player(
+              ..p,
+              store: store,
+              rubies: p.rubies + rubies,
+              victory_points: p.victory_points + points,
+              latest_purchases: [],
+              turn_result: option.Some(player.TurnResult(position, pot, exploded, 0)),
+            )
           }
         }
       }
 
       True -> {
         let #(candidate_store, take_points) = p.strategy.exploded_take_points(game.turn, p.store, context)
-        let store = strategy.retain_memory(p.strategy.title, p.store, candidate_store)
+        let store = player.retain_memory(p.strategy.title, p.store, candidate_store)
 
         case take_points {
           // If player has exploded and takes the points, they don't select new ingredients
@@ -164,7 +172,7 @@ fn run_game(game: Game) -> qs.GameResult {
           False -> {
             // Little bit of duplication here, fite me
             let #(candidate_store, new_chips) = p.strategy.buy_ingredients(game.turn, store, context, score)
-            let store = strategy.retain_memory(p.strategy.title, store, candidate_store)
+            let store = player.retain_memory(p.strategy.title, store, candidate_store)
             qs.debug("Player " <> int.to_string(p.seat) <> " (" <> int.to_string(score) <> " coins) buying chips " <> string.inspect(new_chips))
 
             case validate_new_ingredients(game.turn, score, new_chips) {
@@ -178,7 +186,17 @@ fn run_game(game: Game) -> qs.GameResult {
                 )
               }
               Error(problem) -> {
-                panic as { "Invalid ingredient selection by " <> p.strategy.title <> ": " <> problem }
+                player.warn_invalid_decision(
+                  p.strategy.title,
+                  "ingredient selection after explosion: " <> problem,
+                )
+                player.Player(
+                  ..p,
+                  store: store,
+                  rubies: p.rubies + rubies,
+                  victory_points: p.victory_points + points,
+                  latest_purchases: [],
+                )
               }
             }
           }
@@ -191,7 +209,7 @@ fn run_game(game: Game) -> qs.GameResult {
   let players = list.map(players, fn(p) {
     let decision_ctx = get_decision_context(players, p)
     let #(candidate_store, ruby_actions) = p.strategy.ruby_actions(game.turn, p.store, decision_ctx)
-    let store = strategy.retain_memory(p.strategy.title, p.store, candidate_store)
+    let store = player.retain_memory(p.strategy.title, p.store, candidate_store)
 
     case validate_ruby_actions(ruby_actions, p.rubies, p.flask_full) {
       Ok(ruby_results) -> {
@@ -204,7 +222,8 @@ fn run_game(game: Game) -> qs.GameResult {
         )
       }
       Error(problem) -> {
-        panic as { "Invalid ruby actions by " <> p.strategy.title <> ": " <> problem }
+        player.warn_invalid_decision(p.strategy.title, "ruby actions: " <> problem)
+        player.Player(..p, store: store)
       }
     }
   })
@@ -275,7 +294,7 @@ fn run_potion_round(players: List(player.Player), turn: Int) -> List(player.Play
         option.Some(_) -> #(player.store, False)
         option.None -> player.strategy.pick_chip(turn, player.store, get_decision_context(players, player))
       }
-    let store = strategy.retain_memory(player.strategy.title, player.store, candidate_store)
+    let store = player.retain_memory(player.strategy.title, player.store, candidate_store)
 
     case player.turn_result, pick_chip {
       // Player already has a result, no further action
@@ -337,7 +356,7 @@ fn run_potion_round(players: List(player.Player), turn: Int) -> List(player.Play
                 True -> {
                   let flask_context = get_context(evaluation.progress)
                   let #(candidate_store, use_flask) = player.strategy.use_flask(turn, evaluation.store, flask_context)
-                  let store = strategy.retain_memory(player.strategy.title, evaluation.store, candidate_store)
+                  let store = player.retain_memory(player.strategy.title, evaluation.store, candidate_store)
 
                   case use_flask {
                     True -> {
