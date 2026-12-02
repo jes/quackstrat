@@ -41,11 +41,17 @@ pub type Strategy {
 pub fn explosive_investor() -> Strategy {
   Strategy(
     title: "Explosive Investor",
-    pick_chip: fn(turn, store, _ctx) {
+    pick_chip: fn(turn, store, ctx) {
       case turn {
         1 | 2 | 3 -> #(store, True)
         _ -> {
-          #(store, qs.random(10) > 2)
+          case ctx.bombs {
+            0 | 1 | 2 | 3 | 4 | 5 -> #(store, True)
+            _ -> {
+              // If we have more than 5 bombs, flip a coin
+              #(store, qs.random(2) == 1)
+            }
+          }
         }
       }
     },
