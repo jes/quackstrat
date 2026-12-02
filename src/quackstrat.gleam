@@ -308,44 +308,55 @@ fn run_potion_round(players: List(player.Player), turn: Int) -> List(player.Play
               _ -> original_chip
             }
 
-            // Evaluate this chip and return an updated turn state
-            let context = get_decision_context(players, player)
-            let #(store, updated_progress) = player.evaluate_chip(
-              turn, store, context, player.strategy, chip, player.TurnProgress(rest_of_bag, progress.pot)
+            // Evaluate the chip with a context built from the current progress at each decision.
+            let get_context = fn(progress) {
+              get_decision_context(players, player.Player(..player, turn_progress: progress))
+            }
+            let evaluation = player.evaluate_chip(
+              turn,
+              store,
+              get_context,
+              player.strategy,
+              chip,
+              player.TurnProgress(rest_of_bag, progress.pot),
             )
             qs.debug("Player " <> int.to_string(player.seat) <> " picks a " <> string.inspect(original_chip)
-              <> ", bombs is now " <> int.to_string(qs.calculate_bombs(updated_progress.pot)))
+              <> ", bombs is now " <> int.to_string(qs.calculate_bombs(evaluation.progress.pot)))
+
+            let #(store, updated_progress, flask_full) =
+              case evaluation.cherry_bomb_added && player.flask_full {
+                True -> {
+                  let flask_context = get_context(evaluation.progress)
+                  case player.strategy.use_flask(turn, evaluation.store, flask_context) {
+                    #(store, True) -> {
+                      let assert [qs.CherryBomb(_) as bomb, ..remaining_pot] = evaluation.progress.pot
+                      #(
+                        store,
+                        player.TurnProgress(
+                          qs.shuffle([bomb, ..evaluation.progress.bag]),
+                          remaining_pot,
+                        ),
+                        False,
+                      )
+                    }
+                    #(store, False) -> #(store, evaluation.progress, player.flask_full)
+                  }
+                }
+                False -> #(evaluation.store, evaluation.progress, player.flask_full)
+              }
 
             case qs.calculate_bombs(updated_progress.pot) {
               bombs if bombs > 7 -> { // Exploded!
                 qs.debug("Player " <> int.to_string(player.seat) <> " exploded!")
                 let turn_result = player.get_turn_result(updated_progress, player.droplet, player.rat_tails, True)
-                player.Player(..player, store: store, turn_result: option.Some(turn_result))
+                player.Player(..player, store: store, flask_full: flask_full, turn_result: option.Some(turn_result))
               }
-              _ -> {
-                case chip {
-                  qs.CherryBomb(_) -> {
-                    // Decide whether the player wants to use their flask after drawing a cherry bomb
-                    case player.flask_full {
-                      True -> {
-                        case player.strategy.use_flask(turn, store, get_decision_context(players, player)) {
-                          #(store, True) -> {
-                            // This uses the _old_ progress state because we've returned the chip
-                            let turn_progress = player.TurnProgress(qs.shuffle(progress.bag), progress.pot)
-                            player.Player(..player, store: store, flask_full: False, turn_progress: turn_progress)
-                          }
-                          #(store, False) -> {
-                            // Seems redundant but the player might want to update their store after declining flask
-                            player.Player(..player, store: store, turn_progress: updated_progress)
-                          }
-                        }
-                      }
-                      False -> player.Player(..player, store: store, turn_progress: updated_progress)
-                    }
-                  }
-                  _ -> player.Player(..player, store: store, turn_progress: updated_progress)
-                }
-              }
+              _ -> player.Player(
+                ..player,
+                store: store,
+                flask_full: flask_full,
+                turn_progress: updated_progress,
+              )
             }
           }
         }
