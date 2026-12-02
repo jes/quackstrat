@@ -96,6 +96,15 @@ pub fn debug_value(thing) {
   }
 }
 
+pub fn calculate_bombs(pot: List(Chip)) -> Int {
+  pot |> list.fold(0, fn(acc, chip) {
+    case chip {
+      CherryBomb(value) -> acc + value
+      _ -> acc
+    }
+  })
+}
+
 pub fn available_chip_costs(turn: Int) -> dict.Dict(Chip, Int) {
   let chip_costs = case turn {
     1 -> chips_turn1
@@ -153,3 +162,39 @@ const chips_all = [
   #(Mandrake(4), 18),
   #(CrowSkull(4), 19),
 ]
+
+// Return value: rubies, victory points, score
+// TODO instruct users that they can use functions like this, particularly in pick_chip
+pub fn board_scores(position: Int) -> #(Int, Int, Int) {
+  let rubies = case position {
+    5 | 9 | 13 | 16 | 20 | 24 | 28 | 30 | 34 | 36 | 40 | 42 | 46 | 50 | 52 -> 1
+    _ -> 0
+  }
+
+  let points = case position {
+    p if p < 6 -> 0
+    p if p < 10 -> 1
+    p if p < 14 -> 2
+    p if p < 18 -> 3
+    p if p < 22 -> 4
+    p if p < 26 -> 5
+    p if p < 29 -> 6
+    p if p < 32 -> 7
+    p if p < 35 -> 8
+    p if p < 38 -> 9
+    p if p < 41 -> 10
+    p if p < 44 -> 11
+    p if p < 48 -> 12
+    p if p < 51 -> 13
+    p if p < 53 -> 14
+    _ -> 15
+  }
+
+  let score = case position {
+    p if p < 15 -> p
+    p if p > 52 -> 35
+    p -> 15 + {p - 15} / 2
+  }
+
+  #(rubies, points, score)
+}

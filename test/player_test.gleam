@@ -1,5 +1,5 @@
-import qs
 import player
+import qs
 import strategy
 
 import gleeunit
@@ -44,8 +44,8 @@ pub fn evaluate_cherry_bomb_test() {
 
   let orig_bombs = 2
   let new_bombs = 5
-  assert player.calculate_bombs(orig_progress.pot) == orig_bombs
-  assert player.calculate_bombs(new_progress.pot) == new_bombs
+  assert qs.calculate_bombs(orig_progress.pot) == orig_bombs
+  assert qs.calculate_bombs(new_progress.pot) == new_bombs
 }
 
 // Test crow skull recursive behaviour
@@ -98,8 +98,8 @@ pub fn evaluate_mandrake_bomb_test() {
 
   let orig_bombs = 3
   let new_bombs = 1
-  assert player.calculate_bombs(orig_progress.pot) == orig_bombs
-  assert player.calculate_bombs(new_progress.pot) == new_bombs
+  assert qs.calculate_bombs(orig_progress.pot) == orig_bombs
+  assert qs.calculate_bombs(new_progress.pot) == new_bombs
 }
 
 // Test mandrake behaviour (don't return non-cherry-bomb to the bag)

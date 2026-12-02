@@ -43,8 +43,8 @@ pub fn get_public_state(player: Player) -> qs.PublicState {
     player.seat,
     player.latest_purchases,
     player.turn_progress.pot,
-    get_pot_position(player.turn_progress.pot),
-    calculate_bombs(player.turn_progress.pot) > 7,
+    get_pot_position(player.turn_progress.pot, player.droplet, player.rat_tails),
+    qs.calculate_bombs(player.turn_progress.pot) > 7,
     player.victory_points,
     player.rubies,
     player.flask_full,
@@ -85,9 +85,17 @@ pub fn get_starting_ingredients() -> List(qs.Chip) {
   list.flatten([[qs.GardenSpider(1), qs.Pumpkin, qs.CherryBomb(3)], list.repeat(qs.CherryBomb(2), 2), list.repeat(qs.CherryBomb(1), 4)])
 }
 
-// TODO does this need to move to `qs` so users can call it from strategy?
-pub fn get_pot_position(pot: List(qs.Chip)) -> Int {
-  list.fold(pot, 0, fn(position, chip) {
+pub fn get_turn_result(progress: TurnProgress, droplet: Int, rat_tails: Int, exploded: Bool) -> TurnResult {
+  // Calculate how far we got on a turn with a completed (or exploded) potion
+  let position = get_pot_position(progress.pot, droplet, rat_tails)
+
+  // Pot is reversed here (chips were prepended during potions phase)
+  // `coins_spent` will be set when `buy_ingredients()` is run
+  TurnResult(position, list.reverse(progress.pot), exploded, 0)
+}
+
+pub fn get_pot_position(pot: List(qs.Chip), droplet: Int, rat_tails: Int) -> Int {
+  droplet + rat_tails + list.fold(pot, 0, fn(position, chip) {
     case chip {
       qs.CherryBomb(v) -> position + v
       qs.Pumpkin -> position + 1
@@ -99,15 +107,6 @@ pub fn get_pot_position(pot: List(qs.Chip)) -> Int {
       qs.GhostBreath -> position + 1
     }
   })
-}
-
-pub fn get_turn_result(progress: TurnProgress, exploded: Bool) -> TurnResult {
-  // Calculate how far we got on a turn with a completed (or exploded) potion
-  let position = get_pot_position(progress.pot)
-
-  // Pot is reversed here (chips were prepended during potions phase)
-  // `coins_spent` will be set when `buy_ingredients()` is run
-  TurnResult(position, list.reverse(progress.pot), exploded, 0)
 }
 
 // This is called when we have removed a chip from the bag and not yet placed it in the pot.
@@ -153,17 +152,7 @@ pub fn evaluate_chip(turn: Int, store: json.Json, strategy: strategy.Strategy, c
   }
 }
 
-// TODO does this need to move to `qs` so users can call it from strategy?
-pub fn calculate_bombs(pot: List(qs.Chip)) -> Int {
-  pot |> list.fold(0, fn(acc, chip) {
-    case chip {
-      qs.CherryBomb(value) -> acc + value
-      _ -> acc
-    }
-  })
-}
-
-fn remove_first_matching(ingredients: List(qs.Chip), predicate: fn(qs.Chip) -> Bool) -> List(qs.Chip) {
+fn remove_first_matching(ingredients: List(a), predicate: fn(a) -> Bool) -> List(a) {
   case ingredients {
     [] -> []
     [first, ..remaining] ->

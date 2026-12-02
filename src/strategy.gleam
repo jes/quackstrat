@@ -8,33 +8,33 @@ import gleam/option
 
 pub type Context {
   PickChipCtx(
-    Int,            // Seat
-    List(qs.Chip),  // Ingredients
-    List(qs.Chip),  // Pot
-    Int,            // Bombs
-    Int,            // Rubies
-    Bool,           // Flask full
-    Int,            // Droplet
-    Int,            // Rat Tails
-    List(qs.PublicState),
+    Int,                  // Seat
+    List(qs.Chip),        // Ingredients
+    List(qs.Chip),        // Pot
+    Int,                  // Bombs
+    Int,                  // Rubies
+    Bool,                 // Flask full
+    Int,                  // Droplet
+    Int,                  // Rat Tails
+    List(qs.PublicState), // Opponent States
   )
   UseFlaskCtx()
   RubyActionsCtx(
-    Int,            // Rubies
-    Bool,           // Flask full
-    Int,            // Droplet
+    Int,                  // Rubies
+    Bool,                 // Flask full
+    Int,                  // Droplet
   )
   ExplosionChoiceCtx()
   BuyIngredientsCtx(
-    List(qs.Chip),  // Ingredients
-    Int,            // Coins
+    List(qs.Chip),        // Ingredients
+    Int,                  // Coins
   )
   CrowSkullChoiceCtx(
-    List(qs.Chip),  // Chips
+    List(qs.Chip),        // Chips
   )
   ChipActionCtx(
-    qs.Chip,        // Drawn chip
-    List(qs.Chip),  // Current pot
+    qs.Chip,              // Drawn chip
+    List(qs.Chip),        // Current pot
   )
 }
 
