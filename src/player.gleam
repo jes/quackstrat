@@ -111,25 +111,27 @@ pub fn get_pot_position(pot: List(qs.Chip), droplet: Int, rat_tails: Int) -> Int
 
 // This is called when we have removed a chip from the bag and not yet placed it in the pot.
 // No bomb threshold calculations happen here.
-pub fn evaluate_chip(turn: Int, store: json.Json, strategy: strategy.Strategy, chip: qs.Chip, progress: TurnProgress) -> #(json.Json, TurnProgress) {
+pub fn evaluate_chip(turn: Int, store: json.Json, context: strategy.Context, strategy: strategy.Strategy, chip: qs.Chip, progress: TurnProgress) -> #(json.Json, TurnProgress) {
   case chip {
     qs.CherryBomb(_) -> #(store, TurnProgress(progress.bag, [chip, ..progress.pot]))
     qs.CrowSkull(value) -> {
       // Let the player influence whether they want to take chip actions
-      let ctx = strategy.ChipActionCtx(chip, progress.pot)
-      let take_action = strategy.take_chip_action(turn, store, ctx)
-
+      let take_action = strategy.take_chip_action(turn, store, context, chip)
       let selection = list.take(progress.bag, value)
+
       case take_action, selection {
         _, [] -> #(store, TurnProgress(progress.bag, [chip, ..progress.pot]))
         #(store, False), _ -> #(store, TurnProgress(progress.bag, [chip, ..progress.pot]))
         #(store, True), selection -> {
-          case strategy.select_crowskull_chip(turn, store, strategy.CrowSkullChoiceCtx(selection)) {
+          case strategy.select_crowskull_chip(turn, store, context, selection) {
             #(store, option.Some(choice)) -> {
               // We need to get the remaining ingredients in the bag minus this chip choice
               let new_bag = remove_first_matching(progress.bag, fn(cmp) { cmp == choice })
-              evaluate_chip(turn, store, strategy, choice,
-                TurnProgress(qs.shuffle(new_bag), [chip, ..progress.pot]))
+              let new_pot = [chip, ..progress.pot]
+              let new_context = strategy.DecisionCtx(..context, pot: new_pot)
+
+              evaluate_chip(turn, store, new_context, strategy, choice,
+                TurnProgress(qs.shuffle(new_bag), new_pot))
             }
             #(store, _) -> #(store, TurnProgress(qs.shuffle([chip, ..progress.bag]), progress.pot))
           }
@@ -138,8 +140,7 @@ pub fn evaluate_chip(turn: Int, store: json.Json, strategy: strategy.Strategy, c
     }
     qs.Mandrake(_value) -> {
       // Let the player influence whether they want to take chip actions
-      let ctx = strategy.ChipActionCtx(chip, progress.pot)
-      let take_action = strategy.take_chip_action(turn, store, ctx)
+      let take_action = strategy.take_chip_action(turn, store, context, chip)
 
       case take_action, progress.pot {
         // If we've got a cherry bomb in the last pot position, put it back in the bag
