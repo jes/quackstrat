@@ -135,15 +135,21 @@ pub fn evaluate_chip(
       let new_pot = [chip, ..progress.pot]
       let new_progress = TurnProgress(progress.bag, new_pot)
       let context = get_context(new_progress)
-      let take_action = strategy.take_chip_action(turn, store, context, chip)
+
+      let #(candidate_store, take_action) = strategy.take_chip_action(turn, store, context, chip)
+      let store = strategy.retain_memory(strategy.title, store, candidate_store)
+
       let selection = list.take(progress.bag, value)
 
       case take_action, selection {
         _, [] -> ChipEvaluation(store, new_progress, False)
-        #(store, False), _ -> ChipEvaluation(store, new_progress, False)
-        #(store, True), selection -> {
-          case strategy.select_crowskull_chip(turn, store, context, selection) {
-            #(store, option.Some(choice)) -> {
+        False, _ -> ChipEvaluation(store, new_progress, False)
+        True, selection -> {
+          let #(candidate_store, choice) = strategy.select_crowskull_chip(turn, store, context, selection)
+          let store = strategy.retain_memory(strategy.title, store, candidate_store)
+
+          case choice {
+            option.Some(choice) -> {
               // We need to get the remaining ingredients in the bag minus this chip choice
               let new_bag = remove_first_matching(progress.bag, fn(cmp) { cmp == choice })
               evaluate_chip(
@@ -155,7 +161,7 @@ pub fn evaluate_chip(
                 TurnProgress(qs.shuffle(new_bag), new_pot),
               )
             }
-            #(store, option.None) ->
+            option.None ->
               ChipEvaluation(store, TurnProgress(qs.shuffle(progress.bag), new_pot), False)
           }
         }
@@ -166,17 +172,18 @@ pub fn evaluate_chip(
       let new_pot = [chip, ..progress.pot]
       let new_progress = TurnProgress(progress.bag, new_pot)
       let context = get_context(new_progress)
-      let take_action = strategy.take_chip_action(turn, store, context, chip)
+      let #(candidate_store, take_action) = strategy.take_chip_action(turn, store, context, chip)
+      let store = strategy.retain_memory(strategy.title, store, candidate_store)
 
       case take_action, progress.pot {
         // If we've got a cherry bomb in the last pot position, put it back in the bag
-        #(store, True), [qs.CherryBomb(_) as bomb_chip, ..rest_of_pot]
+        True, [qs.CherryBomb(_) as bomb_chip, ..rest_of_pot]
           -> ChipEvaluation(
             store,
             TurnProgress(qs.shuffle([bomb_chip, ..progress.bag]), [chip, ..rest_of_pot]),
             False,
           )
-        #(store, _), _ -> ChipEvaluation(store, new_progress, False)
+        _, _ -> ChipEvaluation(store, new_progress, False)
       }
     }
     _ -> ChipEvaluation(store, TurnProgress(progress.bag, [chip, ..progress.pot]), False)

@@ -124,7 +124,8 @@ fn run_game(game: Game) -> qs.GameResult {
     case exploded {
       False -> {
         // If the player hasn't exploded, award them both victory points and new ingredients
-        let #(store, new_chips) = p.strategy.buy_ingredients(game.turn, p.store, context, score)
+        let #(candidate_store, new_chips) = p.strategy.buy_ingredients(game.turn, p.store, context, score)
+        let store = strategy.retain_memory(p.strategy.title, p.store, candidate_store)
         qs.debug("Player " <> int.to_string(p.seat) <> " (" <> int.to_string(score) <> " coins) buying chips " <> string.inspect(new_chips))
 
         case validate_new_ingredients(game.turn, score, new_chips) {
@@ -145,10 +146,12 @@ fn run_game(game: Game) -> qs.GameResult {
       }
 
       True -> {
-        case p.strategy.exploded_take_points(game.turn, p.store, context) {
+        let #(candidate_store, take_points) = p.strategy.exploded_take_points(game.turn, p.store, context)
+        let store = strategy.retain_memory(p.strategy.title, p.store, candidate_store)
 
+        case take_points {
           // If player has exploded and takes the points, they don't select new ingredients
-          #(store, True) -> {
+          True -> {
             player.Player(..p,
               store: store,
               rubies: p.rubies + rubies,
@@ -158,9 +161,10 @@ fn run_game(game: Game) -> qs.GameResult {
           }
 
           // If the player has exploded and takes new chips, update ingredients and spent coins
-          #(store, False) -> {
+          False -> {
             // Little bit of duplication here, fite me
-            let #(store, new_chips) = p.strategy.buy_ingredients(game.turn, store, context, score)
+            let #(candidate_store, new_chips) = p.strategy.buy_ingredients(game.turn, store, context, score)
+            let store = strategy.retain_memory(p.strategy.title, store, candidate_store)
             qs.debug("Player " <> int.to_string(p.seat) <> " (" <> int.to_string(score) <> " coins) buying chips " <> string.inspect(new_chips))
 
             case validate_new_ingredients(game.turn, score, new_chips) {
@@ -186,7 +190,8 @@ fn run_game(game: Game) -> qs.GameResult {
   // Evaluation Phase F: End of Turn (spending rubies)
   let players = list.map(players, fn(p) {
     let decision_ctx = get_decision_context(players, p)
-    let #(store, ruby_actions) = p.strategy.ruby_actions(game.turn, p.store, decision_ctx)
+    let #(candidate_store, ruby_actions) = p.strategy.ruby_actions(game.turn, p.store, decision_ctx)
+    let store = strategy.retain_memory(p.strategy.title, p.store, candidate_store)
 
     case validate_ruby_actions(ruby_actions, p.rubies, p.flask_full) {
       Ok(ruby_results) -> {
@@ -265,10 +270,14 @@ fn run_potion_round(players: List(player.Player), turn: Int) -> List(player.Play
   // For each player, allow them to play one turn if they don't already have a result
   let players = list.map(players, fn(player) {
     let progress = player.turn_progress
+    let #(candidate_store, pick_chip) =
+      case player.turn_result {
+        option.Some(_) -> #(player.store, False)
+        option.None -> player.strategy.pick_chip(turn, player.store, get_decision_context(players, player))
+      }
+    let store = strategy.retain_memory(player.strategy.title, player.store, candidate_store)
 
-    // There is no lazy evaluation in this case, but that's ok because we only update the store
-    // when the player has actually made a decision.
-    case player.turn_result, player.strategy.pick_chip(turn, player.store, get_decision_context(players, player)) {
+    case player.turn_result, pick_chip {
       // Player already has a result, no further action
       option.Some(_), _ -> {
         qs.debug("Player " <> int.to_string(player.seat) <> " already has a result")
@@ -276,14 +285,14 @@ fn run_potion_round(players: List(player.Player), turn: Int) -> List(player.Play
       }
 
       // Player elects to stop drawing chips, calculate result
-      option.None, #(store, False) -> {
+      option.None, False -> {
         qs.debug("Player " <> int.to_string(player.seat) <> " elects to stop")
         let turn_result = player.get_turn_result(progress, player.droplet, player.rat_tails, False)
         player.Player(..player, store: store, turn_result: option.Some(turn_result))
       }
 
       // Player picks a new chip from their (already shuffled) bag
-      option.None, #(store, True) -> {
+      option.None, True -> {
         case progress.bag {
 
           [] -> {
@@ -327,8 +336,11 @@ fn run_potion_round(players: List(player.Player), turn: Int) -> List(player.Play
               case evaluation.cherry_bomb_added && player.flask_full {
                 True -> {
                   let flask_context = get_context(evaluation.progress)
-                  case player.strategy.use_flask(turn, evaluation.store, flask_context) {
-                    #(store, True) -> {
+                  let #(candidate_store, use_flask) = player.strategy.use_flask(turn, evaluation.store, flask_context)
+                  let store = strategy.retain_memory(player.strategy.title, evaluation.store, candidate_store)
+
+                  case use_flask {
+                    True -> {
                       let assert [qs.CherryBomb(_) as bomb, ..remaining_pot] = evaluation.progress.pot
                       #(
                         store,
@@ -339,7 +351,7 @@ fn run_potion_round(players: List(player.Player), turn: Int) -> List(player.Play
                         False,
                       )
                     }
-                    #(store, False) -> #(store, evaluation.progress, player.flask_full)
+                    False -> #(store, evaluation.progress, player.flask_full)
                   }
                 }
                 False -> #(evaluation.store, evaluation.progress, player.flask_full)

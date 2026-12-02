@@ -32,6 +32,17 @@ fn get_test_context() {
   strategy.DecisionCtx(0, [], [], 0, 0, False, 0, 0, [])
 }
 
+pub fn strategy_memory_limit_test() {
+  let previous = json.string("previous")
+  let at_limit = json.string(string.repeat("x", 126))
+  let over_limit = json.string(string.repeat("x", 127))
+
+  assert string.byte_size(json.to_string(at_limit)) == 128
+  assert string.byte_size(json.to_string(over_limit)) == 129
+  assert strategy.retain_memory("Test", previous, at_limit) == at_limit
+  assert strategy.retain_memory("Test", previous, over_limit) == previous
+}
+
 // Test that a cherry bomb increases bomb count
 pub fn evaluate_cherry_bomb_test() {
   let orig_bag = [qs.Pumpkin, qs.GardenSpider(1)]

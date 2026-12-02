@@ -2,9 +2,29 @@ import qs
 
 import gleam/dict
 import gleam/int
+import gleam/io
 import gleam/json
 import gleam/list
 import gleam/option
+import gleam/string
+
+// "128 bytes ought to be enough for anyone" -- Bill Gates
+const max_memory_bytes = 128
+
+pub fn retain_memory(strategy_name: String, previous: json.Json, candidate: json.Json) -> json.Json {
+  let size = candidate |> json.to_string |> string.byte_size
+
+  case size <= max_memory_bytes {
+    True -> candidate
+    False -> {
+      io.println(
+        "Warning: " <> strategy_name <> " strategy memory is " <> int.to_string(size)
+          <> " bytes (maximum " <> int.to_string(max_memory_bytes) <> "); ignoring update",
+      )
+      previous
+    }
+  }
+}
 
 pub type Context {
   DecisionCtx(
