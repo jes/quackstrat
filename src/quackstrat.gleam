@@ -380,7 +380,13 @@ fn run_potion_round(players: List(player.Player), turn: Int) -> List(player.Play
               bombs if bombs > 7 -> { // Exploded!
                 qs.debug("Player " <> int.to_string(player.seat) <> " exploded!")
                 let turn_result = player.get_turn_result(updated_progress, player.droplet, player.rat_tails, True)
-                player.Player(..player, store: store, flask_full: flask_full, turn_result: option.Some(turn_result))
+                player.Player(
+                  ..player,
+                  store: store,
+                  flask_full: flask_full,
+                  turn_progress: updated_progress,
+                  turn_result: option.Some(turn_result),
+                )
               }
               _ -> player.Player(
                 ..player,
