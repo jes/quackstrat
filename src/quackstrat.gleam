@@ -226,7 +226,7 @@ fn run_game(game: Game) -> qs.GameResult {
 
         // Award players a point per 2 rubies or 5 coins
         player.Player(..p,
-          victory_points: p.victory_points + { p.rubies + rubies / 2 } + { { score - coins_spent } / 5 }
+          victory_points: p.victory_points + rubies / 2 + { score - coins_spent } / 5
         )
       })
 
@@ -244,7 +244,7 @@ fn get_decision_context(players: List(player.Player), player: player.Player) -> 
   let opponents = list.filter_map(players, fn(opp) {
     case opp.seat {
       s if s == player.seat -> Error(Nil)
-      _ -> Ok(player.get_public_state(player))
+      _ -> Ok(player.get_public_state(opp))
     }
   })
 

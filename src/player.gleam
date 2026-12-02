@@ -133,7 +133,8 @@ pub fn evaluate_chip(turn: Int, store: json.Json, context: strategy.Context, str
               evaluate_chip(turn, store, new_context, strategy, choice,
                 TurnProgress(qs.shuffle(new_bag), new_pot))
             }
-            #(store, _) -> #(store, TurnProgress(qs.shuffle([chip, ..progress.bag]), progress.pot))
+            #(store, option.None) ->
+              #(store, TurnProgress(qs.shuffle(progress.bag), [chip, ..progress.pot]))
           }
         }
       }
