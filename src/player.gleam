@@ -38,10 +38,9 @@ pub type TurnResult {
   )
 }
 
-pub fn get_public_state(player: Player) -> strategy.PublicState {
-  strategy.PublicState(
+pub fn get_public_state(player: Player) -> qs.PublicState {
+  qs.PublicState(
     player.seat,
-    player.ingredients,
     player.latest_purchases,
     player.turn_progress.pot,
     get_pot_position(player.turn_progress.pot),
@@ -113,42 +112,44 @@ pub fn get_turn_result(progress: TurnProgress, exploded: Bool) -> TurnResult {
 
 // This is called when we have removed a chip from the bag and not yet placed it in the pot.
 // No bomb threshold calculations happen here.
-// TODO we'll need to pass back the json state somehow here - maybe best to pass back the full player
-pub fn evaluate_chip(turn: Int, strategy: strategy.Strategy, chip: qs.Chip, progress: TurnProgress) -> TurnProgress {
-
-  // Let the player influence whether they want to take chip actions
-  let ctx = strategy.ChipActionCtx(chip, progress.pot)
-  let take_action = strategy.take_chip_action(turn, json.null(), ctx) // XXX
-
+pub fn evaluate_chip(turn: Int, store: json.Json, strategy: strategy.Strategy, chip: qs.Chip, progress: TurnProgress) -> #(json.Json, TurnProgress) {
   case chip {
-    qs.CherryBomb(_) -> TurnProgress(progress.bag, [chip, ..progress.pot])
+    qs.CherryBomb(_) -> #(store, TurnProgress(progress.bag, [chip, ..progress.pot]))
     qs.CrowSkull(value) -> {
+      // Let the player influence whether they want to take chip actions
+      let ctx = strategy.ChipActionCtx(chip, progress.pot)
+      let take_action = strategy.take_chip_action(turn, store, ctx)
+
       let selection = list.take(progress.bag, value)
       case take_action, selection {
-        _, [] -> TurnProgress(progress.bag, [chip, ..progress.pot])
-        #(_store, False), _ -> TurnProgress(progress.bag, [chip, ..progress.pot])
-        #(_store, True), selection -> {
-          case strategy.select_crowskull_chip(turn, json.null(), strategy.CrowSkullChoiceCtx(selection)) { // XXX
-            #(_store, option.Some(choice)) -> {
+        _, [] -> #(store, TurnProgress(progress.bag, [chip, ..progress.pot]))
+        #(store, False), _ -> #(store, TurnProgress(progress.bag, [chip, ..progress.pot]))
+        #(store, True), selection -> {
+          case strategy.select_crowskull_chip(turn, store, strategy.CrowSkullChoiceCtx(selection)) {
+            #(store, option.Some(choice)) -> {
               // We need to get the remaining ingredients in the bag minus this chip choice
               let new_bag = remove_first_matching(progress.bag, fn(cmp) { cmp == choice })
-              evaluate_chip(turn, strategy, choice,
+              evaluate_chip(turn, store, strategy, choice,
                 TurnProgress(qs.shuffle(new_bag), [chip, ..progress.pot]))
             }
-            #(_store, _) -> TurnProgress(qs.shuffle([chip, ..progress.bag]), progress.pot)
+            #(store, _) -> #(store, TurnProgress(qs.shuffle([chip, ..progress.bag]), progress.pot))
           }
         }
       }
     }
     qs.Mandrake(_value) -> {
+      // Let the player influence whether they want to take chip actions
+      let ctx = strategy.ChipActionCtx(chip, progress.pot)
+      let take_action = strategy.take_chip_action(turn, store, ctx)
+
       case take_action, progress.pot {
         // If we've got a cherry bomb in the last pot position, put it back in the bag
-        #(_store, True), [qs.CherryBomb(_) as bomb_chip, ..rest_of_pot]
-          -> TurnProgress(qs.shuffle([bomb_chip, ..progress.bag]), [chip, ..rest_of_pot])
-        #(_store, _), _ -> TurnProgress(progress.bag, [chip, ..progress.pot])
+        #(store, True), [qs.CherryBomb(_) as bomb_chip, ..rest_of_pot]
+          -> #(store, TurnProgress(qs.shuffle([bomb_chip, ..progress.bag]), [chip, ..rest_of_pot]))
+        #(store, _), _ -> #(store, TurnProgress(progress.bag, [chip, ..progress.pot]))
       }
     }
-    _ -> TurnProgress(progress.bag, [chip, ..progress.pot])
+    _ -> #(store, TurnProgress(progress.bag, [chip, ..progress.pot]))
   }
 }
 

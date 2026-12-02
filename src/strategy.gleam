@@ -6,23 +6,6 @@ import gleam/json
 import gleam/list
 import gleam/option
 
-// TODO does this belong here or in `qs`? It can't live in player
-pub type PublicState {
-  PublicState(
-    seat: Int,
-    ingredients: List(qs.Chip),
-    latest_purchases: List(qs.Chip),
-    current_pot: List(qs.Chip),
-    current_score: Int,
-    exploded: Bool,
-    victory_points: Int,
-    rubies: Int,
-    flask_full: Bool,
-    droplet: Int,
-    rat_tails: Int,
-  )
-}
-
 pub type Context {
   PickChipCtx(
     Int,            // Seat
@@ -33,7 +16,7 @@ pub type Context {
     Bool,           // Flask full
     Int,            // Droplet
     Int,            // Rat Tails
-    List(PublicState),
+    List(qs.PublicState),
   )
   UseFlaskCtx()
   RubyActionsCtx(

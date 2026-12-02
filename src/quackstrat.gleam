@@ -61,8 +61,9 @@ fn run_potion_round(players: List(player.Player), turn: Int) -> List(player.Play
       [], // XXX
     )
 
-    // TODO there is no lazy evaluation in this case, so consider expanding the case
-    case player.turn_result, player.strategy.pick_chip(turn, json.null(), ctx) { // XXX
+    // There is no lazy evaluation in this case, but that's ok because we only update the store
+    // when the player has actually made a decision.
+    case player.turn_result, player.strategy.pick_chip(turn, player.store, ctx) {
       // Player already has a result, no further action
       option.Some(_), _ -> {
         qs.debug("Player " <> int.to_string(player.seat) <> " already has a result")
@@ -103,8 +104,8 @@ fn run_potion_round(players: List(player.Player), turn: Int) -> List(player.Play
             }
 
             // Evaluate this chip and return an updated turn state
-            let updated_progress = player.evaluate_chip(
-              turn, player.strategy, chip, player.TurnProgress(rest_of_bag, progress.pot)
+            let #(store, updated_progress) = player.evaluate_chip(
+              turn, store, player.strategy, chip, player.TurnProgress(rest_of_bag, progress.pot)
             )
             qs.debug("Player " <> int.to_string(player.seat) <> " picks a " <> string.inspect(original_chip)
               <> ", bombs is now " <> int.to_string(player.calculate_bombs(updated_progress.pot)))

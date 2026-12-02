@@ -15,6 +15,21 @@ pub type GameResult {
   )
 }
 
+pub type PublicState {
+  PublicState(
+    seat: Int,
+    latest_purchases: List(Chip),
+    current_pot: List(Chip),
+    current_score: Int,
+    exploded: Bool,
+    victory_points: Int,
+    rubies: Int,
+    flask_full: Bool,
+    droplet: Int,
+    rat_tails: Int,
+  )
+}
+
 pub type BonusDie {
   BonusVP(value: Int)
   BonusRuby

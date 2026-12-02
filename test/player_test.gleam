@@ -38,8 +38,9 @@ pub fn evaluate_cherry_bomb_test() {
   let new_pot = [qs.CherryBomb(3), qs.CherryBomb(2)]
   let new_progress = player.TurnProgress(new_bag, new_pot)
 
-  let got = player.evaluate_chip(1, get_test_strategy(), qs.CherryBomb(3), orig_progress)
-  assert got == new_progress as "Picking a cherry bomb increases bombs in pot"
+  let got = player.evaluate_chip(1, json.null(), get_test_strategy(), qs.CherryBomb(3), orig_progress)
+  let #(_store, got_progress) = got
+  assert got_progress == new_progress as "Picking a cherry bomb increases bombs in pot"
 
   let orig_bombs = 2
   let new_bombs = 5
@@ -74,8 +75,9 @@ pub fn evaluate_crow_skull_test() {
   let new_pot = [qs.CrowSkull(1), qs.CrowSkull(2), qs.CrowSkull(2), qs.CrowSkull(4), qs.CrowSkull(2)]
   let new_progress = player.TurnProgress(new_bag, new_pot)
 
-  let got = player.evaluate_chip(1, recursive_strategy, qs.CrowSkull(2), orig_progress)
-  assert got == new_progress as "Recursive crow skulls can empty a bag in a single pick"
+  let got = player.evaluate_chip(1, json.null(), recursive_strategy, qs.CrowSkull(2), orig_progress)
+  let #(_store, got_progress) = got
+  assert got_progress == new_progress as "Recursive crow skulls can empty a bag in a single pick"
 }
 
 // Test mandrake behaviour (return cherry bomb to the bag)
@@ -89,8 +91,9 @@ pub fn evaluate_mandrake_bomb_test() {
   let new_progress = player.TurnProgress(new_bag, new_pot)
 
   // Need to order the returned bag, which will have been shuffled
-  let got = player.evaluate_chip(1, get_test_strategy(), qs.Mandrake(1), orig_progress)
-  assert #(list.sort(got.bag, cmp), got.pot) == #(list.sort(new_progress.bag, cmp), new_progress.pot)
+  let got = player.evaluate_chip(1, json.null(), get_test_strategy(), qs.Mandrake(1), orig_progress)
+  let #(_store, got_progress) = got
+  assert #(list.sort(got_progress.bag, cmp), got_progress.pot) == #(list.sort(new_progress.bag, cmp), new_progress.pot)
     as "Picking a mandrake returns a cherry bomb"
 
   let orig_bombs = 3
@@ -110,8 +113,9 @@ pub fn evaluate_mandrake_nobomb_test() {
   let new_progress = player.TurnProgress(new_bag, new_pot)
 
   // Need to order the returned bag, which will have been shuffled
-  assert player.evaluate_chip(1, get_test_strategy(), qs.Mandrake(1), orig_progress)
-    == new_progress as "Picking a mandrake doesn't return a non-cherry-bomb"
+  let got = player.evaluate_chip(1, json.null(), get_test_strategy(), qs.Mandrake(1), orig_progress)
+  let #(_store, got_progress) = got
+  assert got_progress == new_progress as "Picking a mandrake doesn't return a non-cherry-bomb"
 }
 
 // Test mandrake behaviour but with chip actions declined
@@ -128,8 +132,9 @@ pub fn evaluate_mandrake_no_chip_action_test() {
     take_chip_action: fn(_turn, _store, _ctx) { #(json.null(), False) })
 
   // Need to order the returned bag, which will have been shuffled
-  assert player.evaluate_chip(1, strategy_noaction, qs.Mandrake(1), orig_progress)
-    == new_progress as "Picking a mandrake with no action does nothing"
+  let got = player.evaluate_chip(1, json.null(), strategy_noaction, qs.Mandrake(1), orig_progress)
+  let #(_store, got_progress) = got
+  assert got_progress == new_progress as "Picking a mandrake with no action does nothing"
 }
 
 // Quick and dirty lexicographical ordering for arbitrary objects
