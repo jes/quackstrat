@@ -1,6 +1,7 @@
 import qs
 import strategy
 import jes
+import human
 
 import gleam/int
 import gleam/io
@@ -92,7 +93,7 @@ pub fn get_public_state(player: Player) -> qs.PublicState {
 pub fn get_players() {
   init_players([
     jes.explosive_investor(),
-    jes.explosive_investor(),
+    human.human_player("Player"),
     strategy.explosive_investor(),
     strategy.explosive_investor(),
   ])
