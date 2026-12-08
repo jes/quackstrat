@@ -27,6 +27,7 @@ pub fn explosive_investor() -> strategy.Strategy {
         }
       }
     },
+    got_chip: fn(_, _, _, _) { Nil },
     use_flask: fn(_turn, store, _ctx) { #(store, True) },
     ruby_actions: fn(_turn, store, _ctx) { #(store, []) },
     exploded_take_points: fn(_turn, store, _ctx) { #(store, True) },

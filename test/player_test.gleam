@@ -19,6 +19,7 @@ fn get_test_strategy() {
   strategy.Strategy(
     title: "Test",
     pick_chip: fn(_turn, _store, _ctx) { #(json.null(), True) },
+    got_chip: fn(_, _, _, _) { Nil },
     use_flask: fn(_turn, _store, _ctx) { #(json.null(), True) },
     ruby_actions: fn(_turn, _store, _ctx) { #(json.null(), []) },
     exploded_take_points: fn(_turn, _store, _ctx) { #(json.null(), True) },

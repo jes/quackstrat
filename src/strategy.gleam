@@ -25,6 +25,7 @@ pub type Strategy {
   Strategy(
     title: String,
     pick_chip: fn(Int, json.Json, Context) -> #(json.Json, Bool),
+    got_chip: fn(Int, json.Json, Context, qs.Chip) -> Nil,
     use_flask: fn(Int, json.Json, Context) -> #(json.Json, Bool),
     ruby_actions: fn(Int, json.Json, Context) -> #(json.Json, List(qs.RubyAction)),
     exploded_take_points: fn(Int, json.Json, Context) -> #(json.Json, Bool),
@@ -55,6 +56,7 @@ pub fn explosive_investor() -> Strategy {
         }
       }
     },
+    got_chip: fn(_, _, _, _) { Nil },
     use_flask: fn(_turn, store, _ctx) { #(store, True) },
     ruby_actions: fn(_turn, store, _ctx) { #(store, []) },
     exploded_take_points: fn(_turn, store, _ctx) { #(store, True) },

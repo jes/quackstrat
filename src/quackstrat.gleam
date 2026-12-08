@@ -348,6 +348,7 @@ fn run_potion_round(players: List(player.Player), turn: Int) -> List(player.Play
               chip,
               player.TurnProgress(rest_of_bag, progress.pot),
             )
+            player.strategy.got_chip(turn, store, get_context(evaluation.progress), chip)
             qs.debug("Player " <> int.to_string(player.seat) <> " picks a " <> string.inspect(original_chip)
               <> ", bombs is now " <> int.to_string(qs.calculate_bombs(evaluation.progress.pot)))
 

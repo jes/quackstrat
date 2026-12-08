@@ -1,11 +1,11 @@
 import qs
 import strategy
 
-import gleam/bool
 import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option
+import gleam/string
 import gleam/io
 
 import input.{input}
@@ -13,10 +13,14 @@ import input.{input}
 pub fn human_player(name) -> strategy.Strategy {
   strategy.Strategy(
     title: name,
-    pick_chip: fn(turn, store, ctx) {
+    pick_chip: fn(_turn, store, ctx) {
+      io.println("Context is: " <> string.inspect(ctx))
       #(store, pick_chip())
     },
-    use_flask: fn(_turn, store, _ctx) { #(store, True) },
+    got_chip: fn(_turn, _store, _ctx, chip) {
+      io.println("You got a " <> string.inspect(chip))
+    },
+    use_flask: fn(_turn, store, _ctx) { #(store, use_flask()) },
     ruby_actions: fn(_turn, store, _ctx) { #(store, []) },
     exploded_take_points: fn(_turn, store, _ctx) { #(store, True) },
     buy_ingredients: fn(turn, store, _ctx, coins) {
@@ -39,17 +43,32 @@ pub fn human_player(name) -> strategy.Strategy {
       #(store, chips)
     },
     select_crowskull_chip: fn(_turn, store, _ctx, _selection) { #(store, option.None) },
-    take_chip_action: fn(_turn, store, _ctx, _chip) { #(store, True) },
+    take_chip_action: fn(_turn, store, _ctx, chip) {
+      io.println("You got a " <> string.inspect(chip))
+      #(store, True)
+    },
   )
 }
 
-fn pick_chip() -> Bool {
-  let assert Ok(my_input) = input(prompt: "Do you want to take another chip? [yn]")
-  case my_input {
+fn prompt(p) -> String {
+  let assert Ok(s) = input(prompt: p)
+  s
+}
+
+fn promptyn(p) -> Bool {
+  case prompt(p) {
     "y" -> True
     "n" -> False
-    _ -> pick_chip()
+    _ -> promptyn(p)
   }
+}
+
+fn pick_chip() -> Bool {
+  promptyn("Do you want to take another chip? [yn]")
+}
+
+fn use_flask() -> Bool {
+  promptyn("Do you want to use a flask? [yn]")
 }
 
 fn max_affordable_chip(chip_costs: List(#(qs.Chip, Int)), coins: Int) -> Result(#(qs.Chip, Int), Nil) {
